@@ -184,6 +184,18 @@ export const PONTOS_DE_IA: readonly PontoDeIa[] = [
     registraEm: "llm_calls",
   },
   {
+    id: "agent_turn_recovery",
+    rotulo: "Resgatar resposta não enviada",
+    oQueFaz:
+      "Tenta responder novamente quando o turno termina sem enviar uma mensagem ao cliente.",
+    papel: "atender",
+    exige: { tools: true, imagem: true },
+    emissor: "lib/agent-engine/agent/inbound-turn.ts",
+    sintomaDeFalha:
+      "O cliente manda mensagem, o primeiro turno não envia a resposta e a tentativa de resgate também não responde.",
+    registraEm: "llm_calls",
+  },
+  {
     id: "operator_turn",
     rotulo: "Trabalhar o funil",
     oQueFaz:
