@@ -4,6 +4,7 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookieSecure } from "@/lib/supabase/cookie-secure";
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
+import { supabaseServerUrl, supabaseServerGlobal } from "@/lib/supabase/server-url";
 import { isPublicPath } from "@/lib/auth/public-paths";
 import {
   verifyImpersonateCookieEdge,
@@ -37,9 +38,10 @@ export async function proxy(request: NextRequest) {
 
   const pendentes: { name: string; value: string; options: CookieOptions }[] = [];
   const supabase = createServerClient(
-    env.NEXT_PUBLIC_SUPABASE_URL,
+    supabaseServerUrl(),
     env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     {
+      global: supabaseServerGlobal(),
       cookies: {
         getAll() {
           return request.cookies.getAll();
