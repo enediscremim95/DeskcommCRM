@@ -37,6 +37,7 @@ import { OutrosNegociosDoContato } from "./OutrosNegociosDoContato";
 import { FollowupsDoLead } from "./FollowupsDoLead";
 import { DeleteLeadDialog } from "./DeleteLeadDialog";
 import { StageSelector } from "./StageSelector";
+import { escolherEtapas } from "./escolher-etapas";
 import { LoseLeadDialog } from "@/components/kanban/LoseLeadDialog";
 import { LeadQualification } from "./LeadQualification";
 import { ProximasTarefasDoLead } from "./ProximasTarefasDoLead";
@@ -119,9 +120,20 @@ export function LeadPageClient({
   const composerRef = useRef<ComposerHandle | null>(null);
   const [agoraJanela, setAgoraJanela] = useState(() => new Date());
   const stagesQuery = usePipelineStages(leadAtual.pipeline_id);
+  const [ultimoBom, setUltimoBom] = useState(() => ({
+    pipelineId: leadAtual.pipeline_id,
+    stages: [] as Stage[],
+  }));
+  const etapasDoPipeline = escolherEtapas(
+    stagesQuery.data?.data?.stages,
+    ultimoBom,
+    leadAtual.pipeline_id,
+  );
+  if (etapasDoPipeline !== ultimoBom) setUltimoBom(etapasDoPipeline);
+
   const etapas = useMemo(
-    () => [...(stagesQuery.data?.data?.stages ?? [])].sort((a, b) => a.position - b.position),
-    [stagesQuery.data],
+    () => [...etapasDoPipeline.stages].sort((a, b) => a.position - b.position),
+    [etapasDoPipeline.stages],
   );
 
   useMarkAsRead(
@@ -325,6 +337,9 @@ export function LeadPageClient({
               stageId={leadAtual.stage_id}
               canEdit={podeEditar}
               isPending={movendoEtapa}
+              isLoading={etapas.length === 0 && stagesQuery.isLoading}
+              isError={etapas.length === 0 && stagesQuery.isError}
+              onRetry={etapas.length === 0 ? () => stagesQuery.refetch() : undefined}
               onSelect={moverParaEtapa}
             />
             <p className="mt-1.5 text-[11px] text-text-muted tabular-nums">
