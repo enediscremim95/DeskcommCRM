@@ -20,6 +20,9 @@ interface StageSelectorProps {
   stageId: string;
   canEdit: boolean;
   isPending?: boolean;
+  isLoading?: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
   onSelect: (stage: Stage) => void;
 }
 
@@ -28,6 +31,9 @@ export function StageSelector({
   stageId,
   canEdit,
   isPending = false,
+  isLoading = false,
+  isError = false,
+  onRetry,
   onSelect,
 }: StageSelectorProps) {
   const t = useT();
@@ -36,7 +42,28 @@ export function StageSelector({
   const currentIndex = ordered.findIndex((stage) => stage.id === stageId);
   const current = ordered[currentIndex] ?? null;
 
-  if (ordered.length === 0) return null;
+  if (ordered.length === 0) {
+    if (isLoading && !isError) {
+      return (
+        <p role="status" className="mt-3 text-sm text-text-muted" data-testid="lead-stage-selector-loading">
+          {t("Carregando etapas…")}
+        </p>
+      );
+    }
+
+    return (
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p role="alert" className="text-sm text-text-muted" data-testid="lead-stage-selector-unavailable">
+          {t("Etapas indisponíveis no momento.")}
+        </p>
+        {onRetry && (
+          <Button type="button" variant="outline" className="min-h-11" onClick={onRetry}>
+            {t("Tentar de novo")}
+          </Button>
+        )}
+      </div>
+    );
+  }
 
   const choose = (stage: Stage) => {
     if (!canEdit || isPending || stage.id === stageId) return;

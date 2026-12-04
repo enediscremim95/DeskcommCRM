@@ -1977,6 +1977,7 @@ export const DICIONARIO: Traducoes = {
   "Tipo de gatilho": { es: "Tipo de disparador" },
   "Etapa que dispara o fluxo": { es: "Etapa que dispara el flujo" },
   "Carregando etapas…": { es: "Cargando etapas…" },
+  "Etapas indisponíveis no momento.": { es: "Las etapas no están disponibles en este momento." },
   "Escolha a etapa": { es: "Elige la etapa" },
   "Nenhuma etapa ativa encontrada — crie o funil antes de armar este gatilho.": {
     es: "No se encontró ninguna etapa activa — crea el embudo antes de configurar este disparador.",
