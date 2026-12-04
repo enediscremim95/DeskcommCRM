@@ -38,6 +38,7 @@ import {
   reiniciarAvisosSemCredencial,
 } from "@/lib/ai/credenciais/sem-fallback";
 import { resolverModeloDoPonto } from "@/lib/ai/gateway-binding";
+import { runModelCall } from "@/lib/agent-engine/edge/llm/run-model-call";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const evento = {
@@ -106,5 +107,64 @@ describe("IA sem chave própria", () => {
     expect(ehErroSemCredencialPropria(new CredencialPropriaObrigatoriaError(ORG, "credential_unavailable"))).toBe(true);
     expect(ehErroSemCredencialPropria(new Error("x"))).toBe(false);
     expect(ehErroSemCredencialPropria("x")).toBe(false);
+  });
+});
+
+function poolSemChavePropria() {
+  const query = vi.fn(async (sql: string) => {
+    if (sql.includes("settings->'llm'") || sql.includes("settings -> 'llm'")) {
+      return {
+        rows: [
+          {
+            llm: {
+              provider: "openrouter",
+              default_model: "deepseek/deepseek-v4-flash",
+              params: {},
+              enabled_models: [],
+              sem_fallback_compartilhado: true,
+            },
+          },
+        ],
+      };
+    }
+    if (sql.includes("from ai_purpose_bindings") || sql.includes("ai_purpose_bindings")) return { rows: [] };
+    if (sql.includes("from ai_provider_credentials") || sql.includes("ai_provider_credentials")) return { rows: [] };
+    if (sql.includes("insert into llm_calls")) throw new Error("não deveria gravar llm_calls sem chave");
+    return { rows: [] };
+  });
+  return { query } as never;
+}
+
+describe("runModelCall sem chave própria", () => {
+  beforeEach(() => {
+    warn.mockClear();
+    reiniciarAvisosSemCredencial();
+  });
+
+  it("a ausência de chave é veto permanente; falha de leitura não é", () => {
+    expect(new CredencialPropriaObrigatoriaError(ORG, "credential_unavailable").terminal).toBe(true);
+    expect(new CredencialPropriaObrigatoriaError(ORG, "settings_unavailable").terminal).toBe(false);
+    expect(new CredencialPropriaObrigatoriaError(ORG, "binding_unavailable").terminal).toBe(false);
+  });
+
+  it("não chama o provedor, relança o erro e não loga erro nem stack", async () => {
+    const fabrica = vi.fn(() => {
+      throw new Error("o provedor não deveria ser instanciado");
+    });
+    const log = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    const chamada = () =>
+      runModelCall(
+        poolSemChavePropria(),
+        { cacheTtl: "1h" },
+        { tenantId: ORG, purpose: "agent_turn", messages: [{ role: "user", content: "oi" }] },
+        { registry: { openrouter: fabrica, anthropic: fabrica, openai: fabrica, google: fabrica }, log: log as never },
+      );
+
+    await expect(chamada()).rejects.toMatchObject({ name: "llm_own_credential_required", terminal: true });
+    await expect(chamada()).rejects.toMatchObject({ name: "llm_own_credential_required" });
+    expect(fabrica).not.toHaveBeenCalled();
+    expect(log.error).not.toHaveBeenCalled();
+    // O aviso único veio do construtor do erro, não do seam.
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 });

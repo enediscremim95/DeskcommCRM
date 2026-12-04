@@ -25,6 +25,13 @@ export function ehErroSemCredencialPropria(err: unknown): boolean {
 
 export class CredencialPropriaObrigatoriaError extends Error {
   override readonly name = NOME_ERRO_SEM_CREDENCIAL_PROPRIA;
+  /**
+   * Só a ausência de chave é permanente: tentar de novo no minuto seguinte
+   * dá o mesmo resultado. A fila lê isto e chama `cancelJob`, em vez de
+   * `failJob` (5 tentativas + alerta crítico). Falha de LEITURA do banco
+   * continua não-terminal, para o job re-tentar.
+   */
+  readonly terminal: boolean;
 
   constructor(
     organizationId: string,
@@ -32,6 +39,7 @@ export class CredencialPropriaObrigatoriaError extends Error {
     context: { provider?: string; purpose?: string } = {},
   ) {
     super(AVISO_SEM_CREDENCIAL_PROPRIA);
+    this.terminal = reason === "credential_unavailable";
     // `settings_unavailable`/`binding_unavailable` são falha de LEITURA (banco
     // fora), não ausência de chave: continuam sempre visíveis.
     const agora = Date.now();

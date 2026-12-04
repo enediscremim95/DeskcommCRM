@@ -9,6 +9,7 @@ import type pg from "pg";
 import { extractPdfText, PDF_MEDIA_MAX_TEXT_CHARS, PdfExtractError } from "@/lib/ai/rag/extractors/pdf";
 import { visaoEmVigor } from "@/lib/ai/pontos/capacidade-em-vigor";
 import { resolveOrgLlmConfig, resolveOrgLlmConfigParaTranscricao, type LlmEdgeConfig } from "@/lib/agent-engine/edge/llm/credentials";
+import { ehErroSemCredencialPropria } from "@/lib/ai/credenciais/sem-fallback";
 import { runModelCall } from "@/lib/agent-engine/edge/llm/run-model-call";
 import { createPool } from "@/lib/agent-engine/db/pool";
 import {
@@ -247,6 +248,10 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
         });
         llm = { ...comBinding, defaultModel: bindingDaVisao.model_id };
       } catch (err) {
+        // Sem chave própria da org, cair no padrão usaria a chave da instalação
+        // — exatamente o que esta operação não pode fazer. Relança e o catch
+        // de fora pula, sem aviso extra.
+        if (ehErroSemCredencialPropria(err)) throw err;
         // Binding apontando para provedor sem chave não pode derrubar a
         // derivação inteira: cai no padrão da organização e AVISA, que é o
         // desfecho que deixa rastro em vez de silêncio.
@@ -306,6 +311,9 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     });
     return { consumer_key, status: "ok" };
   } catch (err) {
+    if (ehErroSemCredencialPropria(err)) {
+      return { consumer_key, status: "skipped", detail: "ia_sem_chave" };
+    }
     logger.warn("[media-derive] mídia indisponível para o agente", {
       message_id: msg.id,
       reason: err instanceof MediaDerivationLimitError ? err.code : "derive_failed",
