@@ -32,6 +32,8 @@ export interface RecentMessage {
 /** Reasons the worker may decide to skip generating a response. */
 export type SkipReason =
   | "ai_gateway_key_missing"
+  /** Organização sem chave de IA própria cadastrada: IA desativada, sem erro. */
+  | "ia_sem_chave"
   | "agent_inactive_or_missing"
   | "kb_version_missing"
   | "contact_blocked"

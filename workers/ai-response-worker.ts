@@ -51,6 +51,7 @@ import type {
   SkipDecision,
 } from "@/lib/ai/types";
 import type { EventRow } from "@/lib/event-log/dispatcher";
+import { AVISO_SEM_CREDENCIAL_PROPRIA, ehErroSemCredencialPropria } from "@/lib/ai/credenciais/sem-fallback";
 import { resolverModeloDoPonto } from "@/lib/ai/gateway-binding";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -208,11 +209,17 @@ export async function processMessageReceived(row: EventRow): Promise<ProcessResu
   // Skip, não erro: modelo que nenhuma chave desta instalação atende é config,
   // não falha transitória — retentar só repetiria o loop que este PR mata.
   // O painel de provedores manda aqui também — ver lib/ai/gateway-binding.ts.
-  const resolvido = await resolverModeloDoPonto(
-    "bot_respond",
-    ctx.organization_id,
-    ctx.agent.model,
-  );
+  let resolvido: Awaited<ReturnType<typeof resolverModeloDoPonto>>;
+  try {
+    resolvido = await resolverModeloDoPonto("bot_respond", ctx.organization_id, ctx.agent.model);
+  } catch (err) {
+    // Organização sem chave de IA própria: pula sem erro e sem repetir (o aviso
+    // único já foi dado ao construir o erro; a tela explica ao usuário).
+    if (ehErroSemCredencialPropria(err)) {
+      return { status: "skipped", reason: "ia_sem_chave", detail: AVISO_SEM_CREDENCIAL_PROPRIA };
+    }
+    throw err;
+  }
   const model = resolvido?.model ?? null;
   if (!model || !resolvido) {
     logger.warn("[ai-response-worker] modelo do agente sem provider configurado", {
