@@ -7,13 +7,24 @@
  */
 import { env } from "@/lib/env";
 
+/**
+ * Ausente e string vazia são o mesmo estado: desligado. O schema de `lib/env.ts`
+ * já entrega `""` quando a variável não existe; um teste que substitui `env` por
+ * um objeto parcial (sem esta chave) precisa do mesmo resultado, senão o proxy
+ * e o health quebram antes de exercitar o que medem.
+ */
+function urlInterna(): string {
+  const cru = env.SUPABASE_INTERNAL_URL;
+  return typeof cru === "string" ? cru.trim() : "";
+}
+
 export function supabaseServerUrl(): string {
-  const internal = env.SUPABASE_INTERNAL_URL.trim();
+  const internal = urlInterna();
   return internal.replace(/\/$/, "") || env.NEXT_PUBLIC_SUPABASE_URL;
 }
 
 export function supabaseServerFetchHeaders(): Record<string, string> {
-  if (!env.SUPABASE_INTERNAL_URL.trim()) return {};
+  if (!urlInterna()) return {};
   try {
     const host = new URL(env.NEXT_PUBLIC_SUPABASE_URL).host;
     return {
