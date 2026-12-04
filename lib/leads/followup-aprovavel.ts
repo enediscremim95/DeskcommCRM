@@ -155,6 +155,7 @@ export async function leUltimaRespostaDoContato(
     .eq("contact_id", contactId)
     .not("last_inbound_at", "is", null)
     .order("last_inbound_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(1)
     .maybeSingle();
   if (error) throw new Error(`última resposta do contato: ${error.message}`);

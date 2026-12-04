@@ -13,6 +13,9 @@ vi.mock("@/lib/leads/risk-seed", () => ({
 }));
 vi.mock("@/lib/leads/reactivation", () => ({
   propoeReativacao: vi.fn(async () => null),
+  abrirLoteDeReativacao: vi.fn(async () => ({
+    propor: async () => null,
+  })),
 }));
 
 import { observaTravessias } from "@/lib/leads/risk-worker";
