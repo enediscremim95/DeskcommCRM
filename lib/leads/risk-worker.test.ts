@@ -19,12 +19,32 @@ vi.mock("@/lib/leads/activity-write-failure", () => ({
 }));
 vi.mock("@/lib/leads/reactivation", () => ({
   propoeReativacao: dependencias.propoeReativacao,
+  abrirLoteDeReativacao: async (
+    _admin: unknown,
+    input: {
+      organizationId: string;
+      now?: Date;
+      requireApprovalConfig?: boolean;
+      candidatos: Array<{ leadId: string; coldHours: number }>;
+    },
+  ) => ({
+    propor: (leadId: string) => {
+      const candidato = input.candidatos.find((item) => item.leadId === leadId);
+      return dependencias.propoeReativacao(_admin, {
+        organizationId: input.organizationId,
+        leadId,
+        coldHours: candidato?.coldHours ?? 0,
+        now: input.now,
+        requireApprovalConfig: input.requireApprovalConfig,
+      });
+    },
+  }),
 }));
 vi.mock("@/lib/logger", () => ({
   logger: { error: dependencias.logError, info() {}, warn() {} },
 }));
 
-import { observaTravessias } from "@/lib/leads/risk-worker";
+import { candidatosAReativacao, observaTravessias } from "@/lib/leads/risk-worker";
 
 describe("observador de risco", () => {
   beforeEach(() => {
@@ -469,5 +489,40 @@ describe("observador de risco", () => {
     expect(segunda.travessias).toBe(1);
     expect(admin.inseridos).toEqual([{ type: "lead_cooled", lead_id: "lead-frio" }]);
     expect(admin.upsert).toHaveBeenCalledTimes(2);
+  });
+
+  it("manda ao lote só o negócio frio, com o retrato que a classificação já leu", () => {
+    const since = new Date("2026-10-10T12:00:00.000Z");
+    expect(candidatosAReativacao([
+      {
+        leadId: "quente",
+        contactId: "c1",
+        pipelineId: "p",
+        stageId: "s",
+        title: "A",
+        bucket: "em_dia",
+        since,
+        coldHours: 24,
+      },
+      {
+        leadId: "frio",
+        contactId: null,
+        pipelineId: "p",
+        stageId: "s",
+        title: "B",
+        bucket: "critico",
+        since,
+        coldHours: 48,
+      },
+    ])).toEqual([
+      {
+        leadId: "frio",
+        coldHours: 48,
+        contactId: null,
+        pipelineId: "p",
+        stageId: "s",
+        title: "B",
+      },
+    ]);
   });
 });

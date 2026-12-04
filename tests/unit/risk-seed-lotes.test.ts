@@ -6,7 +6,7 @@ const agenda = vi.hoisted(() => ({
 
 vi.mock("@/lib/agenda/protecao-followup", () => agenda);
 
-import { calculaBucketsAtuais } from "@/lib/leads/risk-seed";
+import { COLUNAS_DO_LEAD_NO_RISCO, calculaBucketsAtuais } from "@/lib/leads/risk-seed";
 
 describe("seed de risco em organizações grandes", () => {
   beforeEach(() => {
@@ -162,6 +162,8 @@ describe("seed de risco em organizações grandes", () => {
                   {
                     id: "lead-1",
                     stage_id: "stage-1",
+                    pipeline_id: "pipeline-1",
+                    title: "Freio",
                     contact_id: "contact-1",
                     last_activity_at: "2026-10-14T11:00:00.000Z",
                     created_at: "2026-10-14T11:00:00.000Z",
@@ -185,6 +187,19 @@ describe("seed de risco em organizações grandes", () => {
 
     const [estado] = await calculaBucketsAtuais(admin as never, "org", now);
 
-    expect(estado).toMatchObject({ bucket: "em_voo", since: now });
+    expect(estado).toMatchObject({
+      bucket: "em_voo",
+      since: now,
+      pipelineId: "pipeline-1",
+      stageId: "stage-1",
+      title: "Freio",
+      contactId: "contact-1",
+    });
+  });
+
+  it("a leitura do negócio já traz funil e título para a proposta não reler", () => {
+    expect(COLUNAS_DO_LEAD_NO_RISCO).toContain("pipeline_id");
+    expect(COLUNAS_DO_LEAD_NO_RISCO).toContain("title");
+    expect(COLUNAS_DO_LEAD_NO_RISCO).toContain("stage_id");
   });
 });

@@ -69,6 +69,9 @@ import {
 export interface EstadoCalculado {
   leadId: string;
   contactId: string | null;
+  pipelineId: string;
+  stageId: string;
+  title: string;
   bucket: RiskBucket;
   since: Date;
   coldHours: number;
@@ -86,9 +89,18 @@ interface LeadRow {
   id: string;
   stage_id: string;
   contact_id: string | null;
+  pipeline_id: string;
+  title: string;
   last_activity_at: string | null;
   created_at: string | null;
 }
+
+/**
+ * Colunas da coleta. O vigia reaproveita funil, etapa, contato e título na
+ * proposta — senão cada negócio frio pagaria outra ida a `crm_leads`.
+ */
+export const COLUNAS_DO_LEAD_NO_RISCO =
+  "id, stage_id, contact_id, pipeline_id, title, last_activity_at, created_at";
 
 /**
  * O estado de risco de cada negócio aberto da org, AGORA.
@@ -128,7 +140,7 @@ async function coletaEClassifica(
       (from, to) =>
         admin
           .from("crm_leads")
-          .select("id, stage_id, contact_id, last_activity_at, created_at")
+          .select(COLUNAS_DO_LEAD_NO_RISCO)
           .eq("organization_id", organizationId)
           .eq("status", "open")
           .order("id", { ascending: true })
@@ -217,6 +229,9 @@ async function coletaEClassifica(
     estados.push({
       leadId: l.id,
       contactId: l.contact_id,
+      pipelineId: l.pipeline_id,
+      stageId: l.stage_id,
+      title: l.title,
       bucket,
       since: sinceDoBucket(bucket, lastActivityAt, window, now),
       coldHours: window.coldHours,

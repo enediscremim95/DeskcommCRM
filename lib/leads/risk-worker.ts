@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { calculaBucketsAtuais, type EstadoCalculado } from "@/lib/leads/risk-seed";
-import { propoeReativacao } from "@/lib/leads/reactivation";
+import { abrirLoteDeReativacao, type CandidatoAReativacao } from "@/lib/leads/reactivation";
 import type { RiskBucket } from "@/lib/leads/risk-radar";
 import type { ActivityType } from "@/lib/leads/activity-vocabulary";
 import { logger } from "@/lib/logger";
@@ -207,6 +207,20 @@ interface EstadoGravado {
   detected_at: string;
 }
 
+/** Negócios frios desta passada, com o retrato que a classificação já leu. */
+export function candidatosAReativacao(estados: readonly EstadoCalculado[]): CandidatoAReativacao[] {
+  return estados
+    .filter((estado) => estado.bucket === "em_risco" || estado.bucket === "critico")
+    .map((estado) => ({
+      leadId: estado.leadId,
+      coldHours: estado.coldHours,
+      contactId: estado.contactId,
+      pipelineId: estado.pipelineId,
+      stageId: estado.stageId,
+      title: estado.title,
+    }));
+}
+
 export async function observaTravessias(
   admin: SupabaseClient,
   organizationId: string,
@@ -231,6 +245,20 @@ export async function observaTravessias(
     throw new Error(`observador de risco: ${message}`);
   }
   const anterior = new Map<string, EstadoGravado>(gravados.map((g) => [g.lead_id, g]));
+  const candidatos = candidatosAReativacao(atuais);
+  // Uma preparação para a org. Cada `propor` só grava; a leitura já veio em lote.
+  const lote = candidatos.length
+    ? await abrirLoteDeReativacao(admin, {
+        organizationId,
+        now,
+        requireApprovalConfig: true,
+        candidatos,
+      })
+    : null;
+  const propor = async (leadId: string) => {
+    if (!lote) return false;
+    return (await lote.propor(leadId)) !== null;
+  };
 
   const r: ResultadoDaObservacao = {
     avaliados: atuais.length,
@@ -250,15 +278,8 @@ export async function observaTravessias(
       // A recusa precisa sobreviver a ticks idênticos, e o prazo longo precisa
       // vencer mesmo sem nova travessia. A proposta compara os fatos e segue
       // idempotente; o estado de risco, este sim, não recebe escrita repetida.
-      if (e.bucket === "em_risco" || e.bucket === "critico") {
-        const proposta = await propoeReativacao(admin, {
-          organizationId,
-          leadId: e.leadId,
-          coldHours: e.coldHours,
-          now,
-          requireApprovalConfig: true,
-        });
-        if (proposta) r.propostas += 1;
+      if ((e.bucket === "em_risco" || e.bucket === "critico") && (await propor(e.leadId))) {
+        r.propostas += 1;
       }
       continue;
     }
@@ -388,14 +409,7 @@ export async function observaTravessias(
       // negócio já estava frio: ela compara os fatos e segue idempotente.
       // Nasce sem rascunho de propósito. Se só existisse com texto de LLM, uma
       // indisponibilidade do provedor viraria silêncio.
-      const proposta = await propoeReativacao(admin, {
-        organizationId,
-        leadId: e.leadId,
-        coldHours: e.coldHours,
-        now,
-        requireApprovalConfig: true,
-      });
-      if (proposta) r.propostas += 1;
+      if (await propor(e.leadId)) r.propostas += 1;
     }
 
     if (!linha) r.silenciosas += 1;
