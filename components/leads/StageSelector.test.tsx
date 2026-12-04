@@ -93,6 +93,9 @@ describe("escolherEtapas", () => {
     expect(atualizado.stages).toBe(novas);
     expect(escolherEtapas(undefined, atualizado, inicial.pipelineId)).toBe(atualizado);
     expect(escolherEtapas([], atualizado, inicial.pipelineId)).toBe(atualizado);
+    expect(escolherEtapas(novas.map((stage) => ({ ...stage })), atualizado, inicial.pipelineId)).toBe(
+      atualizado,
+    );
   });
 
   it("descarta a lista anterior ao mudar de funil", () => {
