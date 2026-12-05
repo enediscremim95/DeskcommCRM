@@ -76,6 +76,12 @@ describe("publicar imagem no GHCR", () => {
     expect(publicar).toMatch(/if: github\.event_name == 'push'/);
   });
 
+  it("pushes da mesma ref publicam em fila, sem cancelar quem já roda", () => {
+    expect(wf).toMatch(
+      /^concurrency:\n(?:\s+#.*\n)*\s+group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name == 'push' && github\.ref \|\| github\.run_id \}\}\n\s+cancel-in-progress: false$/m,
+    );
+  });
+
   it("o smoke do app continua sem push", () => {
     const smoke = job("imagem-do-app-sobe");
     expect(smoke).toMatch(/push:\s*false/);

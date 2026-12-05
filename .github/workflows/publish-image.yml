@@ -49,6 +49,15 @@ on:
 env:
   REGISTRY: ghcr.io
 
+# Push na main move `latest` e `main`. Dois merges seguidos rodariam em paralelo,
+# e o mais antigo terminando por último deixaria `latest` no commit anterior —
+# que é o default do update.sh quando APP_IMAGE falta. Pushes da mesma ref entram
+# em fila, sem cancelar o que já está rodando. PR e dispatch não publicam: cada
+# run fica no próprio grupo e nada muda para eles.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   # Nenhuma tag publica sem estar CONTIDA na `main`.
   #
