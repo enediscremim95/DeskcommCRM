@@ -56,14 +56,24 @@ SEGREDO_SEGURO="$(printf '%s' "$INTERNAL_SECRET" | sed "s/'/'\\\\''/g")"
 # ⚠️ E o comentário fica AQUI, fora da string: dentro de CRONS= ele não seria
 # comentário, seria DADO — e crase em prosa dentro de aspas duplas o shell
 # EXECUTA. Foi o que quebrou o entrypoint na primeira tentativa desta linha.
+# CADÊNCIA DE PRODUÇÃO (05/12/2026). Desde a emergência de CPU de 01/12 a VPS
+# roda estes seis crons mais espaçados, por um entrypoint montado por cima da
+# imagem (docker-compose.scheduler-cadencia.yml). O repo continuava em 1 min, e
+# qualquer recriação do scheduler sem aquele arquivo extra voltaria a disparar
+# tudo a cada minuto, inclusive a junção de duplicados, que estourava o timeout
+# de 8 s em toda passada. Agora a imagem já nasce com a cadência que está no ar:
+# agent-dispatcher a cada 2 min; followup-flow-worker, event-log-drain e
+# recover-stuck-messages a cada 5; webhook-lead-reserve a cada 3; e a junção
+# de duplicados 2 vezes por hora, nos minutos 11 e 41, longe do minuto 0 e do
+# 30, onde os crons de 5, 15 e 30 min já se acumulam.
 CRONS="
-* * * * *|25|api/v1/cron/agent-dispatcher
-* * * * *|25|api/v1/cron/followup-flow-worker
-* * * * *|45|api/v1/cron/event-log-drain
+*/2 * * * *|25|api/v1/cron/agent-dispatcher
+*/5 * * * *|25|api/v1/cron/followup-flow-worker
+*/5 * * * *|45|api/v1/cron/event-log-drain
 * * * * *|25|api/v1/cron/routing-worker
-* * * * *|25|api/v1/cron/recover-stuck-messages
-* * * * *|25|api/v1/cron/juntar-duplicados
-* * * * *|45|api/v1/cron/webhook-lead-reserve
+*/5 * * * *|25|api/v1/cron/recover-stuck-messages
+11,41 * * * *|25|api/v1/cron/juntar-duplicados
+*/3 * * * *|45|api/v1/cron/webhook-lead-reserve
 */5 * * * *|25|api/v1/cron/storage-redaction?limit=50
 */5 * * * *|25|api/v1/cron/snooze-watcher
 */5 * * * *|25|api/v1/cron/attendant-heartbeat

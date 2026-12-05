@@ -233,6 +233,9 @@ services:
       context: .
       dockerfile: Dockerfile.scheduler
     restart: unless-stopped
+    # Só crond + curl (medido: ~2 MB). Sem teto, era o único serviço do CRM
+    # que podia crescer sem limite na VPS de 8 GB.
+    mem_limit: 64m
     depends_on:
       app:
         condition: service_healthy

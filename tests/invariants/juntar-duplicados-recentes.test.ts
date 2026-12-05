@@ -405,6 +405,125 @@ describe("junção automática de duplicados recentes", () => {
     ).toBe(true);
   });
 
+  // O pré-filtro da 0324 só deixa entrar em `base` os grupos com par na janela.
+  // Os dois casos abaixo são onde ele poderia mudar o resultado em relação à
+  // 0286: cortando o grupo pela metade (e esquecendo o cartão com contexto que
+  // está fora da janela) ou usando outra régua de tempo que não a de
+  // `candidatos` (e perdendo par na virada do horário de verão). Organização
+  // própria, para a janela de 1 dia não alcançar os negócios dos casos acima.
+  it("o pré-filtro da janela não muda o grupo nem a régua de tempo", async () => {
+    const org = randomUUID();
+    const pipeline = randomUUID();
+    const stage = randomUUID();
+    await pool.query(
+      `insert into organizations(id,slug,legal_name,display_name)
+       values($1,$2,'Junção com pré-filtro','Junção com pré-filtro')`,
+      [org, `merge-prefilter-${org.slice(0, 8)}`],
+    );
+    await pool.query(
+      "insert into crm_pipelines(id,organization_id,name,slug) values($1,$2,'Funil',$3)",
+      [pipeline, org, `merge-prefilter-${pipeline.slice(0, 8)}`],
+    );
+    await pool.query(
+      `insert into crm_stages(id,organization_id,pipeline_id,name,slug,position)
+       values($1,$2,$3,'Entrada',$4,1000)`,
+      [stage, org, pipeline, `merge-prefilter-${stage.slice(0, 8)}`],
+    );
+    const contatoDaOrg = async () => {
+      const id = randomUUID();
+      await pool.query(
+        "insert into contacts(id,organization_id,display_name) values($1,$2,'Contato')",
+        [id, org],
+      );
+      return id;
+    };
+    const negocioDaOrg = async (contact: string, createdAt: string, comContexto: boolean) => {
+      const id = randomUUID();
+      await pool.query(
+        `insert into crm_leads(
+           id,organization_id,pipeline_id,stage_id,contact_id,title,status,
+           source,custom_fields,tags,value_cents,created_at,updated_at
+         ) values($1,$2,$3,$4,$5,'Negócio','open',$6,'{}','{}',$7,$8,$8)`,
+        [
+          id,
+          org,
+          pipeline,
+          stage,
+          contact,
+          comContexto ? "webhook" : "whatsapp",
+          comContexto ? 1000 : null,
+          createdAt,
+        ],
+      );
+      return id;
+    };
+    const existe = async (id: string) =>
+      (await pool.query("select count(*)::int n from crm_leads where id=$1", [id])).rows[0]!.n === 1;
+    const juntar = async (janela: string, timezone: string) => {
+      const client = await pool.connect();
+      try {
+        await client.query("begin");
+        await client.query("select set_config('timezone',$1,true)", [timezone]);
+        await client.query("set local role service_role");
+        await client.query("select set_config('request.jwt.claims',$1,true)", [
+          JSON.stringify({ role: "service_role" }),
+        ]);
+        const result = await client.query(
+          "select fn_juntar_duplicados_recentes(50,$1::interval,'20 seconds',$2) result",
+          [janela, org],
+        );
+        await client.query("commit");
+        return result.rows[0]!.result as { juntados: number };
+      } catch (error) {
+        await client.query("rollback");
+        throw error;
+      } finally {
+        client.release();
+      }
+    };
+
+    // Grupo com DOIS cartões com contexto (um deles bem fora da janela) não é
+    // seguro para a junção, mesmo havendo um par vazio dentro dela.
+    const agora = Date.now();
+    const contatoComHistorico = await contatoDaOrg();
+    const antigoComContexto = await negocioDaOrg(
+      contatoComHistorico,
+      new Date(agora - 10 * 86_400_000).toISOString(),
+      true,
+    );
+    const recenteComContexto = await negocioDaOrg(
+      contatoComHistorico,
+      new Date(agora - 70_000).toISOString(),
+      true,
+    );
+    const recenteVazio = await negocioDaOrg(
+      contatoComHistorico,
+      new Date(agora - 60_000).toISOString(),
+      false,
+    );
+    expect(await juntar("2 minutes", "UTC")).toMatchObject({ juntados: 0 });
+    for (const id of [antigoComContexto, recenteComContexto, recenteVazio]) {
+      expect(await existe(id)).toBe(true);
+    }
+    await pool.query("delete from crm_leads where organization_id=$1", [org]);
+
+    // 23h30 reais de distância atravessando o início do horário de verão de
+    // Nova York (08/03/2026). Em segundos cabe na janela de 1 dia; somando
+    // '1 day' pelo calendário do fuso, só 23h, e o par sumiria.
+    const contatoNoHorarioDeVerao = await contatoDaOrg();
+    const comContexto = await negocioDaOrg(
+      contatoNoHorarioDeVerao,
+      "2026-03-07T17:00:00Z",
+      true,
+    );
+    const vazio = await negocioDaOrg(contatoNoHorarioDeVerao, "2026-03-08T16:30:00Z", false);
+    expect(await juntar("1 day", "America/New_York")).toMatchObject({ juntados: 1 });
+    expect(await existe(comContexto)).toBe(true);
+    expect(await existe(vazio)).toBe(false);
+
+    await pool.query("delete from organizations where id=$1", [org]);
+  });
+
   it("funções internas não expõem EXECUTE e a função de vazio é service-only", async () => {
     const privileges = await pool.query(
       `select
