@@ -326,16 +326,10 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
   // A config da org é lida ANTES da decisão porque o resolvedor precisa dela
   // como último degrau da precedência (o padrão, quando ninguém mais opinou).
   // CredencialPropriaObrigatoriaError sai DAQUI, antes de qualquer byte ao
-  // provedor. Relança sem log extra: o aviso (1x/6h) já foi dado no construtor.
-  let padrao;
-  try {
-    padrao = input.orgCredentialsOnly
-      ? await resolveOrgLlmConfig(db, cfg, input.tenantId, input.llmOverride, 'metadata_only')
-      : await resolverConfig(db, cfg, input.tenantId, input.llmOverride);
-  } catch (err) {
-    if (ehErroSemCredencialPropria(err)) throw err;
-    throw err;
-  }
+  // provedor, sem log extra: o aviso (1x/6h) já foi dado no construtor.
+  const padrao = input.orgCredentialsOnly
+    ? await resolveOrgLlmConfig(db, cfg, input.tenantId, input.llmOverride, 'metadata_only')
+    : await resolverConfig(db, cfg, input.tenantId, input.llmOverride);
 
   // O painel de provedores entra AQUI, e é o que faz `purpose` deixar de ser
   // só um rótulo de custo e virar decisão. Sem binding configurado, `decisao`
