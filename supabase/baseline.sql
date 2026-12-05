@@ -33002,7 +33002,12 @@ begin
        where a.status = 'open'
          and a.contact_id is not null
          and (p_organizacao is null or a.organization_id = p_organizacao)
-         and b.created_at between a.created_at - p_janela and a.created_at + p_janela
+         -- Mesma régua de `candidatos` (segundos absolutos), não `created_at ±
+         -- p_janela`: somar intervalo de dias ou meses a timestamptz segue o
+         -- calendário do fuso da sessão, e na virada do horário de verão o
+         -- pré-filtro ficaria mais estreito que a janela e perderia par.
+         and abs(extract(epoch from (b.created_at - a.created_at)))
+               <= extract(epoch from p_janela)
     ), base as (
       select l.*,
              public.fn_negocio_vazio_para_juncao(l.organization_id, l.id) as vazio

@@ -4,8 +4,9 @@
  * ─── Por que ele existe ──────────────────────────────────────────────────────
  *
  * Os 12 handlers de `register-handlers.ts` (mídia, branding, follow-up…) só
- * tinham UM acionador: o cron `app/api/v1/cron/event-log-drain`, agendado
- * `* * * * *` em `docker/scheduler/entrypoint.sh`. Um tick por minuto.
+ * tinham UM acionador: o cron `app/api/v1/cron/event-log-drain`, então agendado
+ * `* * * * *` em `docker/scheduler/entrypoint.sh`. Um tick por minuto. (Hoje,
+ * já rede de segurança deste laço, ele roda a cada 5 min.)
  *
  * Isso é caro quando a cadeia tem mais de um salto. Medido nesta VPS em
  * 2026-08-25, com um áudio recebido pelo canal:
