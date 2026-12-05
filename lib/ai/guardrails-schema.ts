@@ -129,6 +129,9 @@ export const agentConfigSchema = z.object({
   escalacao_silenciosa: z.boolean().default(false),
   termos_proibidos_ao_cliente: z.array(textoCurtoSemQuebra(80)).max(40).default([]),
   max_sends_per_turn: z.number().int().min(1).max(12).nullable().optional(),
+  resgatar_turno_sem_envio: z.boolean().default(false),
+  limite_entradas_repetidas: z.number().int().min(3).max(10).nullable().default(null),
+  exigir_reserva_para_confirmacao: z.boolean().default(false),
   vitrines: vitrinesConfigSchema.optional(),
 });
 export type AgentConfig = z.infer<typeof agentConfigSchema>;
@@ -146,6 +149,9 @@ export const AGENT_CONFIG_DEFAULTS: AgentConfig = {
   handoff_automatico_na_promessa: false,
   escalacao_silenciosa: false,
   termos_proibidos_ao_cliente: [],
+  resgatar_turno_sem_envio: false,
+  limite_entradas_repetidas: null,
+  exigir_reserva_para_confirmacao: false,
 };
 
 // ---------------------------------------------------------------------------

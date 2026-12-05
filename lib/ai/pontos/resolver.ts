@@ -141,6 +141,7 @@ export const PONTOS_DO_AGENTE_PUBLICADO: ReadonlySet<string> = new Set([
  * sai daqui no mesmo commit.
  */
 export const PONTOS_QUE_HERDAM_DO_AGENTE: ReadonlySet<string> = new Set([
+  "agent_turn_recovery",
   "stage_classifier",
   "jailbreak_detect",
   "promise_semantic",
