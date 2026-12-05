@@ -18,23 +18,20 @@
 
 import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
+import { supabaseServerUrl, supabaseServerGlobal } from "@/lib/supabase/server-url";
 
 let _admin: SupabaseClient | null = null;
 
 export function createAdminClient(): SupabaseClient {
   if (_admin) return _admin;
 
-  _admin = createSupabaseClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+  _admin = createSupabaseClient(supabaseServerUrl(), env.SUPABASE_SERVICE_ROLE_KEY, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
       detectSessionInUrl: false,
     },
-    global: {
-      headers: {
-        "X-Client-Info": "deskcomm-crm/admin",
-      },
-    },
+    global: supabaseServerGlobal({ "X-Client-Info": "deskcomm-crm/admin" }),
   });
 
   return _admin;

@@ -6,6 +6,7 @@ import { ROLE_RANK } from "@/lib/auth/types";
 import { createClient } from "@/lib/supabase/server";
 import type { CredentialRow } from "@/hooks/ai/useCredentials";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { AVISO_SEM_CREDENCIAL_PROPRIA } from "@/lib/ai/credenciais/aviso";
 import { contarUsoPublicado, type VersaoVinculada } from "@/lib/ai/credenciais/uso";
 import { CredentialsList } from "./_components/CredentialsList";
 import { ReplyAssistantSettings } from "./_components/ReplyAssistantSettings";
@@ -81,6 +82,12 @@ export default async function CredentialsPage() {
           </p>
         </div>
       </header>
+      {llm?.sem_fallback_compartilhado === true &&
+        !credentials.some((c) => c.provider === llm?.provider && c.origem === "propria" && c.is_active && c.validated_at) && (
+        <p role="alert" data-testid="aviso-ia-sem-chave" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          {traduzir(AVISO_SEM_CREDENCIAL_PROPRIA, idioma)}
+        </p>
+      )}
       {compartilhada && llm?.sem_fallback_compartilhado !== true && (
         <p role="status" className="rounded-md border bg-muted/35 px-3 py-2 text-sm">
           {traduzir("Sem chave própria no padrão da organização. A IA usa a chave compartilhada da OpenRouter.", idioma)}

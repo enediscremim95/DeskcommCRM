@@ -41,6 +41,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useT } from "@/hooks/i18n/useT";
+import { AVISO_SEM_CREDENCIAL_PROPRIA } from "@/lib/ai/credenciais/aviso";
 
 interface Ponto {
   id: string;
@@ -192,7 +193,7 @@ export function PainelDeProvedores() {
           <p className="text-sm font-medium">{t("Uso da chave compartilhada bloqueado para conversas de IA.")}</p>
           {dados.padrao_sem_chave_propria && (
             <p className="text-sm text-destructive">
-              {t("O fornecedor padrão está sem uma chave própria válida.")}{" "}
+              {t(AVISO_SEM_CREDENCIAL_PROPRIA)}{" "}
               <Link className="underline underline-offset-4" href="/app/ai/credentials">
                 {t("Cadastrar uma chave")}
               </Link>

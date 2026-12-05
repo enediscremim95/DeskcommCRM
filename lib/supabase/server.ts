@@ -10,13 +10,15 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookieSecure } from "@/lib/supabase/cookie-secure";
 import { cookies } from "next/headers";
 import { env } from "@/lib/env";
+import { supabaseServerUrl, supabaseServerGlobal } from "@/lib/supabase/server-url";
 
 export async function createClient() {
   const cookieStore = await cookies();
 
   let validando = false;
   let pendentes: { name: string; value: string; options: CookieOptions }[] = [];
-  const client = createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+  const client = createServerClient(supabaseServerUrl(), env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+    global: supabaseServerGlobal(),
     cookies: {
       getAll() {
         return cookieStore.getAll();

@@ -18,6 +18,7 @@ import { z } from "zod";
 
 import { resolverAgenteDaConversa } from "@/lib/ai/agents/agente-da-conversa";
 import { computeCost } from "@/lib/ai/cost";
+import { ehErroSemCredencialPropria } from "@/lib/ai/credenciais/sem-fallback";
 import { decidirElegibilidadeDaConversaViaSupabase } from "@/lib/ai/elegibilidade/consulta-supabase";
 import { ttlDaAutorizacaoMs } from "@/lib/ai/elegibilidade/gate";
 import { DEFAULT_CLASSIFIER_MODEL } from "@/lib/ai/gateway";
@@ -353,6 +354,11 @@ export async function processSentiment(event: EventRow): Promise<SentimentResult
 
     return { skipped: false, sentiment_score: result.sentiment_score };
   } catch (err) {
+    // Organização sem chave de IA própria: não é falha. O aviso (um só, por
+    // organização) já foi dado ao construir o erro, e a tela explica ao usuário.
+    if (ehErroSemCredencialPropria(err)) {
+      return { skipped: true, reason: "ia_sem_chave" };
+    }
     // Global catch: NEVER throw — must not break the bot path.
     console.warn("[ai-sentiment-worker] sentiment_classify_failed", {
       event_id: event.id,

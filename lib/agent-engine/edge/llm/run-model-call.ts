@@ -37,6 +37,7 @@ import {
   SQL_ORCAMENTO,
   type ChaveDeOrcamento,
 } from './orcamento';
+import { ehErroSemCredencialPropria } from '@/lib/ai/credenciais/sem-fallback';
 import { computeCost } from '@/lib/ai/cost';
 import { createDefaultRegistry, type ProviderRegistry } from './providers';
 import { buildStablePrefix } from './stable-prefix';
@@ -324,6 +325,8 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
 
   // A config da org é lida ANTES da decisão porque o resolvedor precisa dela
   // como último degrau da precedência (o padrão, quando ninguém mais opinou).
+  // CredencialPropriaObrigatoriaError sai DAQUI, antes de qualquer byte ao
+  // provedor, sem log extra: o aviso (1x/6h) já foi dado no construtor.
   const padrao = input.orgCredentialsOnly
     ? await resolveOrgLlmConfig(db, cfg, input.tenantId, input.llmOverride, 'metadata_only')
     : await resolverConfig(db, cfg, input.tenantId, input.llmOverride);
@@ -445,6 +448,10 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
       timeout: input.timeoutMs,
     });
   } catch (err) {
+    // Sem chave própria: a resolução já recusou ANTES desta chamada, e o aviso
+    // único já saiu no construtor. Não grava falha, não loga erro, não relança
+    // com cara de incidente — quem decide o destino do job é a fila.
+    if (ehErroSemCredencialPropria(err)) throw err;
     // ─── A LINHA QUE FALTAVA ────────────────────────────────────────────────
     //
     // Até aqui o INSERT em llm_calls vivia só DEPOIS desta chamada, sem `try`

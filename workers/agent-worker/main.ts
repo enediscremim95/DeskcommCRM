@@ -115,6 +115,7 @@ import {
 } from "@/lib/agent-engine/queue/queue";
 import { rescheduleStaleAgentOperation } from "@/lib/agent-engine/queue/stale-agent-operation";
 import { releaseChannelDeliveryLease } from "@/lib/agent-engine/edge/crm/channel-delivery-lease";
+import { ehErroSemCredencialPropria } from "@/lib/ai/credenciais/sem-fallback";
 
 export interface JobHandlerContext {
   workerId: string;
@@ -424,6 +425,19 @@ export async function startWorker(
         log.error("métricas do run não registradas", { job_id: job.id, error: errMsg(metricsErr) });
       }
     } catch (err) {
+      // Organização sem chave própria: não é incidente. Cancela o job (retry
+      // daria o mesmo) e não loga — o aviso único (1x/6h) já saiu no construtor.
+      if (ehErroSemCredencialPropria(err) && (err as { terminal?: unknown }).terminal === true) {
+        try {
+          await cancelJob(pool, job.id, workerId, errMsg(err), claimOfJob(job)?.acquired_at);
+        } catch (failErr) {
+          log.error("disposição do job indisponível — lease expira via reaper", {
+            job_id: job.id,
+            error: errMsg(failErr),
+          });
+        }
+        return;
+      }
       if (job.kind === "transactional_delivery" || job.kind === "approved_reply") {
         // O consumer é dono do settle atômico; falha de armazenamento ou claim
         // ausente deixa a aquisição ao reaper, sem fallback por locked_by.

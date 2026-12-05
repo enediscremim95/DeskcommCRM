@@ -70,6 +70,22 @@ const schema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: requiredAlways("NEXT_PUBLIC_SUPABASE_URL").url(),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: requiredAlways("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
   SUPABASE_SERVICE_ROLE_KEY: requiredAlways("SUPABASE_SERVICE_ROLE_KEY"),
+  /**
+   * URL HTTP do Envoy interno na rede Docker (ex.: http://supabase-envoy:8000).
+   * Quando preenchida, o servidor (admin, SSR, proxy/getUser, health) usa esta
+   * URL em vez de sair pela internet em NEXT_PUBLIC_SUPABASE_URL.
+   * O navegador e o login do cliente continuam sempre na URL pública.
+   * String vazia = desligado (comportamento anterior).
+   */
+  SUPABASE_INTERNAL_URL: z
+    .string()
+    .trim()
+    .optional()
+    .default("")
+    .refine(
+      (v) => v === "" || /^https?:\/\//.test(v),
+      "SUPABASE_INTERNAL_URL deve ser uma URL http(s) ou ficar vazia",
+    ),
 
   // Cron / interno
   INTERNAL_SECRET: required("INTERNAL_SECRET"),

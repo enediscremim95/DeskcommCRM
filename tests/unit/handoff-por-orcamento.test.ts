@@ -412,12 +412,24 @@ describe("a fila trata veto de negócio como veto, não como incidente", () => {
   });
 
   it("controle negativo: o detector acusa a volta do failJob", () => {
+    // Sabota o trecho do orçamento, não o primeiro `cancelJob` do arquivo.
+    // Organização sem chave própria também cancela — e vem antes. Trocar esse
+    // outro cancel deixaria o roteamento do orçamento intacto e o detector cego.
+    const cancelamento =
+      "await cancelJob(pool, job.id, workerId, errMsg(err), claimOfJob(job)?.acquired_at);";
     const sabotado = fonteWorker.replace(
-      "await cancelJob(pool, job.id, workerId, errMsg(err), claimOfJob(job)?.acquired_at);",
-      "await failJob(pool, job.id, workerId, err, claimOfJob(job)?.acquired_at);",
+      ROTEAMENTO,
+      ROTEAMENTO.replace(
+        cancelamento,
+        "await failJob(pool, job.id, workerId, err, claimOfJob(job)?.acquired_at);",
+      ),
     );
     expect(sabotado).not.toBe(fonteWorker);
     expect(sabotado).not.toContain(ROTEAMENTO);
+    expect(fonteWorker).toContain(
+      "if (ehErroSemCredencialPropria(err) && (err as { terminal?: unknown }).terminal === true) { try { " +
+        cancelamento,
+    );
   });
 });
 

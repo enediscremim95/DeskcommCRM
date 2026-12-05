@@ -5,6 +5,7 @@ import { llmEdgeConfigFromEnv } from '../edge/llm/run-model-call';
 import { createLogger } from '../obs/logger';
 import { turnKnobsFromEnv } from './turn-knobs';
 import type { InboundTurnDeps } from './inbound-turn';
+import { supabaseServerUrl } from '@/lib/supabase/server-url';
 export function requestTurnDeps(): InboundTurnDeps {
   const env = loadEnv();
   const fixture = process.env.INTERNAL_AGENT_RUN_STUB === 'true';
@@ -22,7 +23,7 @@ export function requestTurnDeps(): InboundTurnDeps {
         }
       : {}),
     crmCfg: crmEdgeConfigFromEnv({
-      SUPABASE_URL: env.NEXT_PUBLIC_SUPABASE_URL,
+      SUPABASE_URL: supabaseServerUrl(),
       SUPABASE_SERVICE_ROLE_KEY: env.SUPABASE_SERVICE_ROLE_KEY,
     }),
     llmCfg,
