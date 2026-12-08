@@ -10060,6 +10060,19 @@ export const DICIONARIO: Traducoes = {
   "sem resposta, passa para a equipe em": { es: "sin respuesta, pasa al equipo en" },
   "A espera antes de passar para a equipe precisa ser de pelo menos 5 minutos.": { es: "La espera antes de pasar al equipo debe ser de al menos 5 minutos." },
   "A espera antes de passar para a equipe não pode passar de 720 minutos.": { es: "La espera antes de pasar al equipo no puede superar los 720 minutos." },
+  "Gasto do anúncio dividido pelos leads que chegaram ao CRM no período.": { es: "Gasto del anuncio dividido por los leads que llegaron al CRM en el período." },
+  "Incluir importados": { es: "Incluir importados" },
+  "sem gasto": { es: "sin gasto" },
+  "Sem origem": { es: "Sin origen" },
+  "Não foi possível carregar o custo por lead.": { es: "No fue posible cargar el costo por lead." },
+  "Fora da conta": { es: "Fuera de la cuenta" },
+  "duplicado arquivado": { es: "duplicado archivado" },
+  "importado": { es: "importado" },
+  "Google x Meta": { es: "Google x Meta" },
+  "Evolução mês a mês": { es: "Evolución mes a mes" },
+  "Conjuntos": { es: "Conjuntos" },
+  "Criativos": { es: "Creativos" },
+  "Motivo não informado": { es: "Motivo no informado" },
 };
 
 /**

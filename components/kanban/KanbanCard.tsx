@@ -21,6 +21,7 @@ import { ScoreSlot } from "./ScoreSlot";
 import { OwnerBadge } from "./OwnerBadge";
 import { Badge } from "@/components/ui/badge";
 import { LeadQualification } from "@/components/leads/LeadQualification";
+import { motivoDaPerdaLegivel } from "@/lib/leads/motivo-da-perda";
 import { Info } from "@/lib/ui/icons";
 
 /** Os dois gestos de seleção que o card sabe relatar. */
@@ -382,6 +383,13 @@ export function KanbanCard({
             </Badge>
             <LeadQualification lead={lead} canEdit={canMove} compact />
           </div>
+
+          {lead.status === "lost" && (
+            <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-text-muted">
+              {motivoDaPerdaLegivel(lead.lost_reason, lead.lost_reason_detail ?? null, t) ??
+                t("Motivo não informado")}
+            </p>
+          )}
 
           {/* ③ valor · sinal — só existe quando há algo a mostrar. */}
           {(value || temSinalNaLinha3) && (

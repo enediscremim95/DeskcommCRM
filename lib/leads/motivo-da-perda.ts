@@ -1,18 +1,52 @@
-import {
-  CANONICAL_LOST_REASONS,
-  type LoseLeadInput,
-} from "@/lib/schemas/leads";
+import type { LoseLeadInput } from "@/lib/schemas/leads";
 
-const ROTULOS_DOS_MOTIVOS = {
-  requested_by_customer: "Cliente solicitou cancelamento",
-  price: "Preço",
-  no_response: "Sem resposta do cliente",
-  product_unavailable: "Produto indisponível",
-  cancelled_by_store: "Cancelado pela loja",
+/**
+ * A lista que o modal, o filtro, o card e o ranking mostram.
+ * O valor gravado em `crm_leads.lost_reason` é o próprio rótulo.
+ */
+export const MOTIVOS_DE_PERDA = [
+  "Região indisponível",
+  "Dados inválidos/Fake",
+  "Duplicidade",
+  "Fornecedor",
+  "Teste",
+  "Motivos pessoais",
+  "Não se identificou com o modelo",
+  "Sem capital para investir",
+  "Fora do perfil de investimento",
+  "Optou por outra franquia",
+  "Projeto para o futuro",
+  "Perfil não aprovado",
+  "Sem contato / +7 tentativas",
+  "Sem interesse / Apenas curioso",
+  "Outro",
+] as const;
+
+export type MotivoDePerda = (typeof MOTIVOS_DE_PERDA)[number];
+
+/** O que a pessoa lê. Códigos antigos em inglês não aparecem crus. */
+const ROTULO_DE_EXIBICAO: Record<string, string> = {
+  no_response: "Sem contato / +7 tentativas",
+  other: "Outro",
+  requested_by_customer: "Solicitado pelo cliente",
   cancelled_by_customer: "Cancelado pelo cliente",
-  payment_failed: "Falha no pagamento",
-  other: "Outro motivo",
-} as const;
+  "Sem capital disponível": "Sem capital para investir",
+};
+
+/**
+ * Em qual opção do filtro o valor gravado cai.
+ * `Outro` também apanha other, os dois cancelamentos em inglês e o que não
+ * está na lista. `Sem capital disponível` cai em `Sem capital para investir`.
+ */
+const GRUPO_DO_FILTRO: Record<string, MotivoDePerda> = {
+  no_response: "Sem contato / +7 tentativas",
+  "Sem capital disponível": "Sem capital para investir",
+  other: "Outro",
+  requested_by_customer: "Outro",
+  cancelled_by_customer: "Outro",
+};
+
+const LISTA = new Set<string>(MOTIVOS_DE_PERDA);
 
 type Traduz = (texto: string) => string;
 
@@ -31,23 +65,35 @@ export function motivosDePerdaConfigurados(settings: unknown): string[] {
   );
 }
 
-/** Lista do funil quando existe; caso contrário, a lista canônica atual. */
+/** As 15 opções, nesta ordem. O funil não troca a lista: ela é a mesma em todo lugar. */
 export function opcoesDeMotivoDaPerda(
-  motivosConfigurados?: readonly string[] | null,
+  _motivosConfigurados?: readonly string[] | null,
 ): OpcaoDeMotivoDaPerda[] {
-  const motivos = motivosConfigurados?.length
-    ? motivosConfigurados
-    : CANONICAL_LOST_REASONS;
-  return motivos.map((motivo) => ({
-    value: motivo,
-    label:
-      motivo in ROTULOS_DOS_MOTIVOS
-        ? ROTULOS_DOS_MOTIVOS[motivo as keyof typeof ROTULOS_DOS_MOTIVOS]
-        : motivo,
-  }));
+  return MOTIVOS_DE_PERDA.map((motivo) => ({ value: motivo, label: motivo }));
 }
 
-/** `other` legado e os rótulos configuráveis equivalentes pedem detalhe. */
+export function rotuloDoMotivo(motivo: string): string {
+  const limpo = motivo.trim();
+  return ROTULO_DE_EXIBICAO[limpo] ?? limpo;
+}
+
+export function grupoDoFiltro(motivo: string): MotivoDePerda | string {
+  const limpo = motivo.trim();
+  if (GRUPO_DO_FILTRO[limpo]) return GRUPO_DO_FILTRO[limpo];
+  if (LISTA.has(limpo)) return limpo;
+  return "Outro";
+}
+
+/** O filtro de uma opção também alcança o código antigo que significa a mesma coisa. */
+export function motivoCasaComFiltro(
+  gravado: string | null | undefined,
+  filtro: string,
+): boolean {
+  if (!gravado?.trim() || !filtro.trim()) return false;
+  return grupoDoFiltro(gravado) === filtro;
+}
+
+/** `Outro` e o código legado `other` pedem detalhe. */
 export function motivoPedeDetalhe(motivo: string): boolean {
   const normalizado = motivo
     .normalize("NFD")
@@ -60,15 +106,7 @@ export function motivoPedeDetalhe(motivo: string): boolean {
   );
 }
 
-/**
- * Monta o contrato da rota sem confundir categoria com texto livre.
- * O detalhe só pertence a `other`; trocar de opção antes de confirmar não
- * deixa o texto digitado vazar para outra categoria.
- */
-export function entradaDePerda(
-  motivo: string,
-  detalhe: string,
-): LoseLeadInput {
+export function entradaDePerda(motivo: string, detalhe: string): LoseLeadInput {
   const detalheLimpo = motivoPedeDetalhe(motivo) ? detalhe.trim() : "";
   return {
     lost_reason: motivo,
@@ -76,21 +114,13 @@ export function entradaDePerda(
   };
 }
 
-/**
- * Leitura única para as duas fichas. Motivos legados ou configurados no funil
- * continuam aparecendo literalmente; só os códigos canônicos ganham rótulo.
- */
 export function motivoDaPerdaLegivel(
   motivo: string | null,
   detalhe: string | null,
   t: Traduz,
 ): string | null {
   if (!motivo?.trim()) return null;
-  const motivoLimpo = motivo.trim();
-  const rotulo =
-    motivoLimpo in ROTULOS_DOS_MOTIVOS
-      ? t(ROTULOS_DOS_MOTIVOS[motivoLimpo as keyof typeof ROTULOS_DOS_MOTIVOS])
-      : motivoLimpo;
+  const rotulo = t(rotuloDoMotivo(motivo));
   const detalheLimpo = detalhe?.trim();
   return detalheLimpo ? `${rotulo}: ${detalheLimpo}` : rotulo;
 }

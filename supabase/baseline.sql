@@ -33102,6 +33102,10 @@ grant execute on function public.fn_juntar_duplicados_recentes(integer, interval
 
 notify pgrst, 'reload schema';
 
+-- ---- índice de leads por criação (migration 0325) ----
+create index if not exists idx_crm_leads_org_created_at
+  on public.crm_leads (organization_id, created_at, id);
+
 -- ---- VARREDURA anon: bloco final auto-curativo (migration 0116) ----
 -- Este bloco precisa continuar no fim do baseline. Apêndices novos entram antes.
 do $$

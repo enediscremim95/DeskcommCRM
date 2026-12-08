@@ -580,13 +580,16 @@ export function LeadPageClient({
         leadId={leadAtual.id}
         pipelineId={leadAtual.pipeline_id}
         lostReasons={lostReasons}
-        onBeforeSubmit={() => {
+        onBeforeSubmit={(entrada) => {
           if (!etapaPerdida) return;
           rollbackPerda.current = leadAtual;
           setLeadAtual({
             ...leadAtual,
             stage_id: etapaPerdida.id,
             status: "lost",
+            lost_reason: entrada.lost_reason,
+            lost_reason_detail: entrada.lost_reason_detail ?? null,
+            closed_at: leadAtual.closed_at ?? new Date().toISOString(),
             stage_entered_at: new Date().toISOString(),
           });
         }}

@@ -1,80 +1,58 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  MOTIVOS_DE_PERDA,
   entradaDePerda,
+  grupoDoFiltro,
+  motivoCasaComFiltro,
   motivoDaPerdaLegivel,
   motivoPedeDetalhe,
-  motivosDePerdaConfigurados,
   opcoesDeMotivoDaPerda,
+  rotuloDoMotivo,
 } from "./motivo-da-perda";
 
-describe("motivo da perda", () => {
-  it("usa literalmente as opções configuradas no funil", () => {
-    const configurados = motivosDePerdaConfigurados({
-      lost_reasons: ["Região indisponível", "Dados inválidos/Fake", "Outro"],
-    });
+const t = (texto: string) => texto;
 
-    expect(opcoesDeMotivoDaPerda(configurados)).toEqual([
-      { value: "Região indisponível", label: "Região indisponível" },
-      { value: "Dados inválidos/Fake", label: "Dados inválidos/Fake" },
-      { value: "Outro", label: "Outro" },
+describe("as 15 opções de perda", () => {
+  it("mantém rótulo e ordem, e o modal grava o rótulo em português", () => {
+    expect(opcoesDeMotivoDaPerda(["lista antiga do funil"]).map((opcao) => opcao.label)).toEqual([
+      ...MOTIVOS_DE_PERDA,
     ]);
-    expect(entradaDePerda("Região indisponível", "")).toEqual({
-      lost_reason: "Região indisponível",
+    expect(opcoesDeMotivoDaPerda().map((opcao) => opcao.value)).toEqual([...MOTIVOS_DE_PERDA]);
+    expect(entradaDePerda("Fornecedor", "")).toEqual({
+      lost_reason: "Fornecedor",
+      lost_reason_detail: null,
+    });
+    expect(entradaDePerda("Sem capital para investir", "texto solto")).toEqual({
+      lost_reason: "Sem capital para investir",
       lost_reason_detail: null,
     });
   });
 
-  it("volta à lista canônica quando o funil não configurou motivos", () => {
-    expect(opcoesDeMotivoDaPerda([])).toEqual([
-      { value: "requested_by_customer", label: "Cliente solicitou cancelamento" },
-      { value: "price", label: "Preço" },
-      { value: "no_response", label: "Sem resposta do cliente" },
-      { value: "product_unavailable", label: "Produto indisponível" },
-      { value: "cancelled_by_store", label: "Cancelado pela loja" },
-      { value: "cancelled_by_customer", label: "Cancelado pelo cliente" },
-      { value: "payment_failed", label: "Falha no pagamento" },
-      { value: "other", label: "Outro motivo" },
-    ]);
-    expect(opcoesDeMotivoDaPerda()).toEqual(opcoesDeMotivoDaPerda([]));
+  it("traduz os códigos em inglês e o legado de capital, e não mostra a chave crua", () => {
+    expect(rotuloDoMotivo("no_response")).toBe("Sem contato / +7 tentativas");
+    expect(rotuloDoMotivo("other")).toBe("Outro");
+    expect(rotuloDoMotivo("requested_by_customer")).toBe("Solicitado pelo cliente");
+    expect(rotuloDoMotivo("cancelled_by_customer")).toBe("Cancelado pelo cliente");
+    expect(rotuloDoMotivo("Sem capital disponível")).toBe("Sem capital para investir");
+    expect(motivoDaPerdaLegivel("no_response", null, t)).toBe("Sem contato / +7 tentativas");
+    expect(motivoDaPerdaLegivel("other", "Cliente pausou", t)).toBe("Outro: Cliente pausou");
+    expect(motivoDaPerdaLegivel("Fornecedor", null, t)).toBe("Fornecedor");
   });
 
-  it("mantém other como categoria e envia o texto no campo próprio", () => {
-    expect(entradaDePerda("other", "  Cliente mudou de cidade  ")).toEqual({
-      lost_reason: "other",
-      lost_reason_detail: "Cliente mudou de cidade",
-    });
-  });
-
-  it("salva outro motivo sem detalhe", () => {
-    expect(entradaDePerda("other", "   ")).toEqual({
-      lost_reason: "other",
-      lost_reason_detail: null,
-    });
-  });
-
-  it("trata Outro configurado como opção que pede detalhe", () => {
-    expect(motivoPedeDetalhe("  OUTRO motivo ")).toBe(true);
+  it("agrupa o filtro: contato pega no_response, capital pega o legado, Outro pega o resto", () => {
+    expect(grupoDoFiltro("no_response")).toBe("Sem contato / +7 tentativas");
+    expect(motivoCasaComFiltro("no_response", "Sem contato / +7 tentativas")).toBe(true);
+    expect(motivoCasaComFiltro("Sem capital disponível", "Sem capital para investir")).toBe(true);
+    expect(motivoCasaComFiltro("Fornecedor", "Sem capital para investir")).toBe(false);
+    for (const legado of ["other", "requested_by_customer", "cancelled_by_customer", "Preço antigo"]) {
+      expect(motivoCasaComFiltro(legado, "Outro")).toBe(true);
+      expect(motivoCasaComFiltro(legado, "Fornecedor")).toBe(false);
+    }
+    expect(motivoPedeDetalhe("Outro")).toBe(true);
     expect(entradaDePerda("Outro", "  Região ainda não atendida  ")).toEqual({
       lost_reason: "Outro",
       lost_reason_detail: "Região ainda não atendida",
     });
-  });
-
-  it("salva motivo da lista e descarta detalhe antigo do campo Outro", () => {
-    expect(entradaDePerda("price", "texto que ficou no formulário")).toEqual({
-      lost_reason: "price",
-      lost_reason_detail: null,
-    });
-  });
-
-  it("mostra o detalhe junto do motivo e preserva motivos livres já salvos", () => {
-    const t = (texto: string) => texto;
-    expect(motivoDaPerdaLegivel("other", "Cliente pausou o projeto", t)).toBe(
-      "Outro motivo: Cliente pausou o projeto",
-    );
-    expect(motivoDaPerdaLegivel("Motivo cadastrado hoje", null, t)).toBe(
-      "Motivo cadastrado hoje",
-    );
   });
 });
