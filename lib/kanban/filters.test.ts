@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { parseBoardFilterPreference, serializeBoardFilterPreference } from "./filters";
+import {
+  filtroDeClienteAtivo,
+  parseBoardFilterPreference,
+  preferenciaAplicavel,
+  serializeBoardFilterPreference,
+  totalDaColunaFiltrada,
+} from "./filters";
 
 describe("preferências dos filtros do quadro", () => {
   it("persiste apenas negociações e situação", () => {
@@ -20,5 +26,24 @@ describe("preferências dos filtros do quadro", () => {
       owner: "user-1",
       status: undefined,
     });
+  });
+
+  it("reabre o dono gravado e não a situação", () => {
+    const saved = parseBoardFilterPreference('{"owner":"user-1","status":"lost"}');
+    expect(preferenciaAplicavel(saved, false)).toEqual({ owner: "user-1" });
+    expect(preferenciaAplicavel({ status: "lost" }, false)).toBeNull();
+    expect(preferenciaAplicavel(saved, true)).toBeNull();
+  });
+});
+
+describe("contagem da coluna com filtro", () => {
+  it("situação perdida conta os cards visíveis, não o total da etapa", () => {
+    expect(filtroDeClienteAtivo({ status: "lost" })).toBe(true);
+    expect(filtroDeClienteAtivo({ status: "all" })).toBe(false);
+    expect(filtroDeClienteAtivo({})).toBe(false);
+    expect(totalDaColunaFiltrada(0, 11, true)).toBe(0);
+    expect(totalDaColunaFiltrada(2, 11, true)).toBe(2);
+    expect(totalDaColunaFiltrada(3, 11, false)).toBe(11);
+    expect(totalDaColunaFiltrada(3, undefined, false)).toBe(3);
   });
 });

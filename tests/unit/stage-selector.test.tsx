@@ -83,6 +83,31 @@ describe("seletor de etapa da ficha", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("lead perdido não marca as etapas anteriores com visto", () => {
+    const perdida: Stage = {
+      ...secondStage,
+      id: "33333333-3333-4333-8333-333333333333",
+      name: "Perdido",
+      slug: "perdido",
+      position: 3000,
+      is_lost: true,
+    };
+    render(
+      <StageSelector
+        stages={[...stages, perdida]}
+        stageId={perdida.id}
+        canEdit
+        onSelect={vi.fn()}
+        concluirAnteriores={false}
+      />,
+    );
+
+    const desktop = screen.getByRole("list", { name: "Etapas do funil" });
+    const primeira = within(desktop).getByRole("button", { name: "Primeiro contato com o cliente" });
+    expect(primeira.className).not.toContain("border-success");
+    expect(primeira.querySelector("svg")).toBeNull();
+  });
+
   it("viewer vê a etapa, mas não recebe controle de movimento", () => {
     const onSelect = vi.fn();
     render(

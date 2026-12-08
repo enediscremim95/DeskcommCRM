@@ -25,7 +25,9 @@ import {
   applyFilters,
   filtersFromParams,
   filtersToParams,
+  filtroDeClienteAtivo,
   parseBoardFilterPreference,
+  preferenciaAplicavel,
   serializeBoardFilterPreference,
 } from "@/lib/kanban/filters";
 
@@ -64,12 +66,14 @@ export function PipelinePageClient({
     [router, pathname, preferenceKey],
   );
   useEffect(() => {
-    if (searchParams.has("owner") || searchParams.has("status")) return;
-    const saved = parseBoardFilterPreference(window.localStorage.getItem(preferenceKey));
-    if (!saved?.owner && !saved?.status) return;
-    const next = { ...filters, ...saved };
+    const reposta = preferenciaAplicavel(
+      parseBoardFilterPreference(window.localStorage.getItem(preferenceKey)),
+      searchParams.has("owner"),
+    );
+    if (!reposta) return;
+    const next = { ...filters, owner: reposta.owner };
     const qs = filtersToParams(next);
-    if (!qs) return;
+    if (!qs || qs === searchParams.toString()) return;
     router.replace(`${pathname}?${qs}`, { scroll: false });
   }, [filters, pathname, preferenceKey, router, searchParams]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -193,6 +197,7 @@ export function PipelinePageClient({
           selectedIds={selectedIdsVisiveis}
           onSelectionChange={setSelectedIds}
           leadInicial={searchParams.get("lead")}
+          contagemDosVisiveis={filtroDeClienteAtivo(filters)}
         />
       )}
       <BulkActionBar

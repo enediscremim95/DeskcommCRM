@@ -62,11 +62,13 @@ export function LeadQualification({ lead, canEdit, compact = false, onUpdated }:
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
           disabled={saving}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
           onClick={(event) => event.stopPropagation()}
           className={cn(
             "inline-flex items-center justify-center rounded-md border border-border bg-surface px-2 text-xs font-medium text-text-muted hover:border-border-strong hover:text-text",

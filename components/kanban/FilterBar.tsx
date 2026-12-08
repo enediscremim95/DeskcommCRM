@@ -21,6 +21,7 @@ import {
   parseAgentOwnerFilter,
   type LeadFilters,
 } from "@/lib/kanban/filters";
+import { rotulosDeResponsaveis } from "@/lib/kanban/rotulo-responsavel";
 import { cn } from "@/lib/utils";
 
 interface FilterBarProps {
@@ -69,6 +70,15 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
    * juntos. O dono de um lead é UM campo; quem pode ser dono aparece numa lista
    * só. A distinção é geométrica (avatar), nunca posicional.
    */
+  const rotulos = useMemo(() => {
+    const pessoas = (members ?? []).filter((m) => m.user_id !== user.id);
+    return rotulosDeResponsaveis(
+      pessoas.map((m) => ({ id: m.user_id, nome: m.full_name, papel: m.role })),
+      t("Sem nome"),
+      t,
+    );
+  }, [members, user.id, t]);
+
   const assignees = useMemo(() => {
     type Row = {
       key: string;
@@ -83,7 +93,7 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
         .map((m) => ({
           key: `u:${m.user_id}`,
           owner: m.user_id,
-          name: m.full_name ?? t("Sem nome"),
+          name: rotulos.get(m.user_id) ?? t("Sem nome"),
           kind: "user" as OwnerKind,
           version: null,
         })),
@@ -96,7 +106,7 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
       })),
     ];
     return rows.sort((x, y) => x.name.localeCompare(y.name, "pt-BR"));
-  }, [members, agents, user.id, t]);
+  }, [members, agents, user.id, t, rotulos]);
   const ownerLabel =
     filters.owner === "unassigned"
       ? t("Sem responsável")
@@ -106,7 +116,7 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
           ? (agents?.find((a) => a.agent_id === filteredAgentId)?.name ?? t("Agente"))
           : filters.owner === user.id
             ? t("Minhas negociações")
-            : (members?.find((m) => m.user_id === filters.owner)?.full_name ??
+            : (rotulos.get(filters.owner) ??
               t("Responsável"));
 
   const statusLabel = t(

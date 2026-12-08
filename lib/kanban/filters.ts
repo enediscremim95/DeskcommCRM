@@ -53,6 +53,50 @@ export function serializeBoardFilterPreference(filters: LeadFilters): string {
 }
 
 /**
+ * O que a preferência gravada pode repor numa URL que ainda não tem dono.
+ *
+ * Situação NÃO volta. O menu abre `/app/kanban` sem query; o quadro lia
+ * `status=lost` do navegador e reabria em Perdidas. Dono continua: é a
+ * preferência de "negociações", e a URL com `?status=` segue valendo ao
+ * recarregar a mesma página.
+ */
+export function preferenciaAplicavel(
+  saved: BoardFilterPreference | null,
+  urlTemOwner: boolean,
+): { owner: string } | null {
+  if (urlTemOwner || !saved?.owner) return null;
+  return { owner: saved.owner };
+}
+
+/** Filtro resolvido no cliente, depois do total que o servidor mandou. */
+export function filtroDeClienteAtivo(f: LeadFilters): boolean {
+  return Boolean(
+    (f.owner && f.owner !== "any") ||
+      (f.status && f.status !== "all") ||
+      f.tag ||
+      f.search?.trim() ||
+      f.overdueOnly ||
+      typeof f.valueCentsMin === "number" ||
+      typeof f.valueCentsMax === "number"
+  );
+}
+
+/**
+ * Com filtro de cliente, o total da etapa (todas as situações) mente: a coluna
+ * fica vazia e o cabeçalho ainda diz "11 leads". Aí a conta é a dos cards
+ * visíveis. Sem esse filtro, o total do servidor continua — a página carregada
+ * pode ser menor que a etapa.
+ */
+export function totalDaColunaFiltrada(
+  visiveis: number,
+  totalServidor: number | undefined,
+  filtrado: boolean,
+): number {
+  if (filtrado) return visiveis;
+  return totalServidor ?? visiveis;
+}
+
+/**
  * Serializa/deserializa os filtros do board em query params (deep-linkável).
  * Só os controles expostos na FilterBar: owner, status, tag, busca, atrasados.
  */

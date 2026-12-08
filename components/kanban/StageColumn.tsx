@@ -132,7 +132,16 @@ export function StageColumn({
   };
 
   return (
-    <div className="flex max-h-full min-h-0 w-72 shrink-0 flex-col rounded-lg bg-surface-elevated/70">
+    <div
+      data-stage-id={stage.id}
+      className={cn(
+        "flex max-h-full min-h-0 w-72 shrink-0 flex-col rounded-lg bg-surface-elevated/70",
+        // Coluna vazia não estica até o rodapé: com o filtro de situação o
+        // quadro virava uma fileira de vazios da altura da tela, e PERDIDO
+        // ficava fora da área visível.
+        leads.length === 0 && "h-auto self-start",
+      )}
+    >
       <div className="group/etapa shrink-0 px-2.5 pt-2.5 pb-2">
         <div className="flex items-center gap-1.5">
           {/* "Selecionar a etapa inteira" é o gesto que faz a ação em lote valer a
@@ -193,7 +202,8 @@ export function StageColumn({
             ref={provided.innerRef}
             {...provided.droppableProps}
             className={cn(
-              "quadro-rolagem-y flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-1.5 overflow-y-auto overscroll-contain px-1.5 pb-1.5 transition-colors",
+              "quadro-rolagem-y flex min-h-0 flex-col gap-1.5 overflow-y-auto overscroll-contain px-1.5 pb-1.5 transition-colors",
+              leads.length === 0 ? "flex-none" : "flex-1 [scrollbar-gutter:stable]",
               snapshot.isDraggingOver && "bg-accent/5",
             )}
           >
