@@ -2,7 +2,7 @@
 
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useTransition, useState } from "react";
+import { useTransition, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import { useT } from "@/hooks/i18n/useT";
@@ -21,6 +21,7 @@ export function LoginForm({ next }: { next?: string }) {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
@@ -57,15 +58,23 @@ export function LoginForm({ next }: { next?: string }) {
     });
   };
 
+  // O navegador preenche e-mail e senha sem avisar o formulário. Sem ler o DOM
+  // na hora do envio, o primeiro clique valida campos vazios e não entra.
+  const enviar = (event: FormEvent<HTMLFormElement>) => {
+    const dados = new FormData(event.currentTarget);
+    setValue("email", String(dados.get("email") ?? "").trim(), { shouldValidate: false });
+    setValue("password", String(dados.get("password") ?? ""), { shouldValidate: false });
+    void handleSubmit(onSubmit)(event);
+  };
+
   return (
-    <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+    <form method="post" onSubmit={enviar} className="space-y-4" noValidate>
       <div className="space-y-1.5">
         <Label htmlFor="email">Email</Label>
         <Input
           id="email"
           type="email"
           autoComplete="email"
-          autoFocus
           aria-invalid={errors.email ? true : undefined}
           {...register("email")}
         />
@@ -94,7 +103,15 @@ export function LoginForm({ next }: { next?: string }) {
           {serverError}
         </div>
       )}
-      <Button type="submit" className="w-full" disabled={isPending}>
+      <Button
+        type="submit"
+        className="w-full active:translate-y-0"
+        disabled={isPending}
+        // O campo focado perde o foco no pressionar e o botão anda. O soltar
+        // cai fora dele e o clique não existe. Segurar o foco até o soltar faz
+        // o primeiro clique entrar.
+        onMouseDown={(event) => event.preventDefault()}
+      >
         {isPending ? t("Entrando...") : t("Entrar")}
       </Button>
     </form>

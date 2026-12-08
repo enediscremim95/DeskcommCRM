@@ -24,6 +24,12 @@ interface StageSelectorProps {
   isError?: boolean;
   onRetry?: () => void;
   onSelect: (stage: Stage) => void;
+  /**
+   * Lead perdido não percorreu as etapas anteriores. O ✓ nelas dizia que sim
+   * — inclusive quando não houve conversa. Ganho e em andamento continuam
+   * marcando o percurso.
+   */
+  concluirAnteriores?: boolean;
 }
 
 export function StageSelector({
@@ -35,6 +41,7 @@ export function StageSelector({
   isError = false,
   onRetry,
   onSelect,
+  concluirAnteriores = true,
 }: StageSelectorProps) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -79,7 +86,11 @@ export function StageSelector({
       >
         {ordered.map((stage, index) => {
           const active = stage.id === stageId;
-          const completed = currentIndex >= 0 && index < currentIndex;
+          const completed =
+            concluirAnteriores &&
+            !current?.is_lost &&
+            currentIndex >= 0 &&
+            index < currentIndex;
           return (
             <li key={stage.id} className="flex">
               <button

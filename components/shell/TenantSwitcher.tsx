@@ -32,6 +32,18 @@ export function destinoAposTroca(pipelineId?: string): string {
 /** Teto da troca: acima disto a sobreposição "Carregando…" vira erro com saída. */
 export const PRAZO_DA_TROCA_MS = 20_000;
 
+/**
+ * O clique que abre o menu também dispara o fechamento (a barra some, o botão
+ * anda 1px no :active, o foco vai para a busca). Ignorar esse fechamento deixa
+ * a lista aberta. Um fechamento de verdade — clique fora, Escape, escolher —
+ * chega depois desta folga.
+ */
+export const FOLGA_DO_CLIQUE_MS = 1_500;
+
+export function fechamentoPrematuro(abertoEm: number, agora: number): boolean {
+  return agora - abertoEm >= 0 && agora - abertoEm < FOLGA_DO_CLIQUE_MS;
+}
+
 /** Rejeita se `promessa` não resolver em `ms` — a Server Action não é abortável. */
 export function comPrazo<T>(promessa: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -50,6 +62,8 @@ export function TenantSwitcher() {
   const transition = useOrganizationTransition();
   const [isPending, setPending] = useState(false);
   const [busca, setBusca] = useState("");
+  const [aberto, setAberto] = useState(false);
+  const abertoEm = useRef(0);
   // Trava SÍNCRONA: o estado `isPending` só vale no próximo render, e dois
   // eventos do mesmo toque (select + click) passavam os dois.
   const emTroca = useRef(false);
@@ -73,6 +87,8 @@ export function TenantSwitcher() {
     }
   };
 
+  const mostrarBusca = user.organizations.length >= MINIMO_PARA_BUSCAR;
+
   if (user.organizations.length <= 1 && !user.is_platform_admin) return null;
 
   // Sem acento e sem caixa: quem digita "imobiliaria" acha "Imobiliária".
@@ -82,12 +98,19 @@ export function TenantSwitcher() {
   const organizacoes = alvo
     ? user.organizations.filter((org) => semAcento(org.organization_name).includes(alvo))
     : user.organizations;
-  const mostrarBusca = user.organizations.length >= MINIMO_PARA_BUSCAR;
-
   return (
-    <DropdownMenu onOpenChange={(aberto) => { if (!aberto) setBusca(""); }}>
+    <DropdownMenu
+      modal={false}
+      open={aberto}
+      onOpenChange={(next) => {
+        if (!next && fechamentoPrematuro(abertoEm.current, Date.now())) return;
+        if (next) abertoEm.current = Date.now();
+        setAberto(next);
+        if (!next) setBusca("");
+      }}
+    >
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" disabled={isPending || !!user.support} className="gap-2" title={user.support ? "Saia do acompanhamento para trocar de organização" : undefined} data-testid="tenant-switcher">
+        <Button type="button" variant="ghost" size="sm" disabled={isPending || !!user.support} className="gap-2 active:translate-y-0" title={user.support ? "Saia do acompanhamento para trocar de organização" : undefined} data-testid="tenant-switcher">
           <Storefront size={16} weight="duotone" aria-hidden />
           <span className="max-w-[160px] truncate">{active?.name ?? "Selecionar org"}</span>
           <CaretDown size={12} aria-hidden />
@@ -97,7 +120,6 @@ export function TenantSwitcher() {
         {mostrarBusca && (
           <div className="px-2 pt-1 pb-2" onKeyDown={(event) => event.stopPropagation()}>
             <Input
-              autoFocus
               value={busca}
               onChange={(event) => setBusca(event.target.value)}
               placeholder={t("Buscar organização…")}

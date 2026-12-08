@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DragDropContext, type DropResult } from "@hello-pangea/dnd";
 import { useT } from "@/hooks/i18n/useT";
@@ -14,6 +14,7 @@ import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useAtRiskLeads } from "@/hooks/leads/useAtRiskLeads";
 import { useReactivations } from "@/hooks/leads/useReactivations";
 import { useAlturaAteORodape } from "@/hooks/ui/useAlturaAteORodape";
+import { totalDaColunaFiltrada } from "@/lib/kanban/filters";
 import { positionForPaginatedDrop } from "@/lib/kanban/paginated-move";
 import type { Lead } from "@/lib/types/leads";
 import type { BoardStagePage, Pipeline, Stage } from "@/lib/kanban/types";
@@ -46,6 +47,12 @@ interface KanbanBoardProps {
   onSelectionChange?: (ids: string[]) => void;
   /** Lead a abrir já na montagem (deep link legado `?lead=`). */
   leadInicial?: string | null;
+  /**
+   * Filtro resolvido no cliente (situação, dono, tag, busca). O `total` que o
+   * servidor manda é da etapa inteira; com filtro, a coluna mostra só o que
+   * passou e o cabeçalho tem de contar isso.
+   */
+  contagemDosVisiveis?: boolean;
 }
 
 function groupLeadsByStage(stages: Stage[], leads: Lead[]): Map<string, Lead[]> {
@@ -93,9 +100,18 @@ export function KanbanBoard({
   pulses: pulsesProp,
   onSelectionChange,
   leadInicial,
+  contagemDosVisiveis = false,
 }: KanbanBoardProps) {
   const t = useT();
-  const quadroRef = useAlturaAteORodape<HTMLDivElement>();
+  const quadroNode = useRef<HTMLDivElement | null>(null);
+  const medirAltura = useAlturaAteORodape<HTMLDivElement>();
+  const quadroRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      quadroNode.current = node;
+      medirAltura(node);
+    },
+    [medirAltura],
+  );
   const podeMover = usePermission("pipeline.move_card");
   const router = useRouter();
   const useExternal = stagesProp !== undefined && leadsProp !== undefined;
@@ -174,6 +190,29 @@ export function KanbanBoard({
     if (!data) return null;
     return groupLeadsByStage(data.stages, data.leads);
   }, [data]);
+
+  // Com filtro, as primeiras colunas ficam vazias e a que tem card (PERDIDO,
+  // no fim) exige rolagem. Traz a primeira coluna com card para a borda
+  // esquerda do quadro — só nesse caso, para não mexer no quadro sem filtro.
+  const primeiraColunaComCard = useMemo(() => {
+    if (!contagemDosVisiveis || !data || !grouped) return null;
+    const primeira = data.stages[0];
+    if (!primeira || (grouped.get(primeira.id)?.length ?? 0) > 0) return null;
+    return data.stages.find((stage) => (grouped.get(stage.id)?.length ?? 0) > 0)?.id ?? null;
+  }, [contagemDosVisiveis, data, grouped]);
+
+  useEffect(() => {
+    const quadro = quadroNode.current;
+    if (!quadro || !primeiraColunaComCard) return;
+    const coluna = quadro.querySelector<HTMLElement>(
+      `[data-stage-id="${primeiraColunaComCard}"]`,
+    );
+    if (!coluna) return;
+    const quadroBox = quadro.getBoundingClientRect();
+    const colunaBox = coluna.getBoundingClientRect();
+    if (Math.abs(colunaBox.left - quadroBox.left) <= 24) return;
+    quadro.scrollLeft += colunaBox.left - quadroBox.left;
+  }, [primeiraColunaComCard]);
 
   // Um conjunto por vez, e não um card por vez: o board recebe o resultado do
   // gesto já resolvido pela coluna (um card, um intervalo, a etapa inteira). A
@@ -291,8 +330,14 @@ export function KanbanBoard({
                 key={stage.id}
                 stage={stage}
                 leads={leads}
-                total={page?.total ?? leads.length}
+                total={totalDaColunaFiltrada(
+                  leads.length,
+                  page?.total,
+                  contagemDosVisiveis,
+                  page?.has_more ?? false,
+                )}
                 hasMore={page?.has_more ?? false}
+                seguirCarregando={contagemDosVisiveis}
                 isLoadingMore={loadingIds.has(stage.id)}
                 loadError={loadErrors.has(stage.id)}
                 onLoadMore={() => (onLoadMoreStage ?? queryResult.loadMoreStage)(stage.id)}

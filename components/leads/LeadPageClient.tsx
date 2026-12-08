@@ -341,6 +341,7 @@ export function LeadPageClient({
               isError={etapas.length === 0 && stagesQuery.isError}
               onRetry={etapas.length === 0 ? () => stagesQuery.refetch() : undefined}
               onSelect={moverParaEtapa}
+              concluirAnteriores={leadAtual.status !== "lost"}
             />
             <p className="mt-1.5 text-[11px] text-text-muted tabular-nums">
               {diasNaEtapa === 1
