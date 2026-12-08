@@ -16,6 +16,7 @@ import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useAssignableAgents } from "@/hooks/kanban/useAssignableAgents";
 import { MOTIVOS_DE_PERDA } from "@/lib/leads/motivo-da-perda";
 import type { Lead, OwnerKind } from "@/lib/types/leads";
+import { FiltroDeQualificacao } from "@/components/leads/FiltroDeQualificacao";
 import { OwnerBadge } from "./OwnerBadge";
 import {
   agentOwnerFilter,
@@ -190,6 +191,11 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
         </DropdownMenuContent>
       </DropdownMenu>
 
+      <FiltroDeQualificacao
+        value={filters.qualification}
+        onChange={(qualification) => onChange({ ...filters, qualification })}
+      />
+
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm" disabled={tagOptions.length === 0}>
@@ -267,6 +273,7 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
         filters.owner ||
         filters.tag ||
         filters.lostReason ||
+        filters.qualification !== undefined ||
         filters.overdueOnly ||
         (filters.status && filters.status !== "all")) && (
         <Button

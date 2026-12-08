@@ -85,6 +85,8 @@ export const contactListQuerySchema = z.object({
   source: z.string().optional(),
   /** Motivo gravado no negócio. Filtra contatos que tenham um lead com esse motivo. */
   lost_reason: z.string().trim().min(1).max(500).optional(),
+  /** Nota do negócio: `1`–`5`, ou `none` para lead sem nota. */
+  qualification: z.enum(["none", "1", "2", "3", "4", "5"]).optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   order_by: z.enum(CONTACT_ORDER_BY).default("last_activity_at"),

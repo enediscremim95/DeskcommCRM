@@ -23,6 +23,8 @@ const NewContactDialog = dynamic(() => import("@/components/contacts/NewContactD
 const ImportContactsDialog = dynamic(() => import("@/components/contacts/ImportContactsDialog").then((m) => m.ImportContactsDialog));
 const MergeDialog = dynamic(() => import("@/components/contacts/MergeDialog").then((m) => m.MergeDialog));
 import { BaixarLeadsButton } from "@/components/leads/BaixarLeadsButton";
+import { FiltroDeQualificacao } from "@/components/leads/FiltroDeQualificacao";
+import type { FiltroDeQualificacao as NotaDoFiltro } from "@/lib/leads/opcoes-de-qualificacao";
 import { EmptyContacts } from "@/components/empty";
 import { roleAtLeast } from "@/lib/auth/types";
 import { MOTIVOS_DE_PERDA } from "@/lib/leads/motivo-da-perda";
@@ -47,6 +49,7 @@ export function ContactsListClient() {
   const [tag, setTag] = useState<string | undefined>(undefined);
   const [source, setSource] = useState<string | undefined>(undefined);
   const [lostReason, setLostReason] = useState<string | undefined>(undefined);
+  const [qualification, setQualification] = useState<NotaDoFiltro | undefined>(undefined);
   const [orderBy, setOrderBy] = useState<ContactOrderBy>("last_activity_at");
   const [orderDir, setOrderDir] = useState<"asc" | "desc">("desc");
   const [limit, setLimit] = useState<number>(25);
@@ -65,11 +68,12 @@ export function ContactsListClient() {
       tag,
       source,
       lost_reason: lostReason,
+      qualification,
       order_by: orderBy,
       order_dir: orderDir,
       limit,
     }),
-    [search, tag, source, lostReason, orderBy, orderDir, limit],
+    [search, tag, source, lostReason, qualification, orderBy, orderDir, limit],
   );
   const q = useContactList(filters);
 
@@ -182,6 +186,8 @@ export function ContactsListClient() {
           </DropdownMenuContent>
         </DropdownMenu>
 
+        <FiltroDeQualificacao value={qualification} onChange={setQualification} />
+
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm">
@@ -217,7 +223,7 @@ export function ContactsListClient() {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        {(search || tag || source || lostReason) && (
+        {(search || tag || source || lostReason || qualification) && (
           <Button
             variant="ghost"
             size="sm"
@@ -227,6 +233,7 @@ export function ContactsListClient() {
               setTag(undefined);
               setSource(undefined);
               setLostReason(undefined);
+              setQualification(undefined);
             }}
           >
             {t("Limpar filtros")}

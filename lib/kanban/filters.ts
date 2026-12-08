@@ -1,5 +1,10 @@
 import { boardDateRange, boardDatesToParams, type BoardDateFilter } from "@/lib/kanban/date-range";
 import { motivoCasaComFiltro } from "@/lib/leads/motivo-da-perda";
+import {
+  leadPassaNoFiltroDeQualificacao,
+  parseFiltroDeQualificacao,
+  type FiltroDeQualificacao,
+} from "@/lib/leads/opcoes-de-qualificacao";
 import type { Lead } from "@/lib/types/leads";
 
 /**
@@ -25,6 +30,8 @@ export interface LeadFilters extends BoardDateFilter {
   tag?: string;
   /** Valor gravado em `lost_reason`. Ausente = todos. */
   lostReason?: string;
+  /** Nota humana. `"none"` = sem nota. Ausente = todas. */
+  qualification?: FiltroDeQualificacao;
   search?: string;
   valueCentsMin?: number | null;
   valueCentsMax?: number | null;
@@ -77,6 +84,7 @@ export function filtersFromParams(
         : "all",
     tag: tag ?? undefined,
     lostReason: sp.get("lost_reason") || undefined,
+    qualification: parseFiltroDeQualificacao(sp.get("qualification")),
     search: search ?? undefined,
     overdueOnly: sp.get("overdue") === "1" || undefined,
   };
@@ -88,6 +96,7 @@ export function filtersToParams(f: LeadFilters): string {
   if (f.status && f.status !== "all") p.set("status", f.status);
   if (f.tag) p.set("tag", f.tag);
   if (f.lostReason) p.set("lost_reason", f.lostReason);
+  if (f.qualification !== undefined) p.set("qualification", String(f.qualification));
   if (f.search?.trim()) p.set("q", f.search.trim());
   if (f.overdueOnly) p.set("overdue", "1");
   return p.toString();
@@ -124,6 +133,7 @@ export function applyFilters(leads: Lead[], f: LeadFilters): Lead[] {
     if (f.status && f.status !== "all" && l.status !== f.status) return false;
     if (f.tag && !l.tags.includes(f.tag)) return false;
     if (f.lostReason && !motivoCasaComFiltro(l.lost_reason, f.lostReason)) return false;
+    if (!leadPassaNoFiltroDeQualificacao(l.qualification, f.qualification)) return false;
     if (
       search &&
       !`${l.title} ${l.description ?? ""}`.toLowerCase().includes(search)
