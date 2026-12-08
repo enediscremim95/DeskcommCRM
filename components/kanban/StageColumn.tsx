@@ -134,13 +134,7 @@ export function StageColumn({
   return (
     <div
       data-stage-id={stage.id}
-      className={cn(
-        "flex max-h-full min-h-0 w-72 shrink-0 flex-col rounded-lg bg-surface-elevated/70",
-        // Coluna vazia não estica até o rodapé: com o filtro de situação o
-        // quadro virava uma fileira de vazios da altura da tela, e PERDIDO
-        // ficava fora da área visível.
-        leads.length === 0 && "h-auto self-start",
-      )}
+      className="flex max-h-full min-h-0 w-72 shrink-0 flex-col rounded-lg bg-surface-elevated/70"
     >
       <div className="group/etapa shrink-0 px-2.5 pt-2.5 pb-2">
         <div className="flex items-center gap-1.5">
