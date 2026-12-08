@@ -1,6 +1,6 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useT } from "@/hooks/i18n/useT";
 import { useBoard } from "@/hooks/kanban/useBoard";
 import { KanbanBoard } from "@/components/kanban/KanbanBoard";
@@ -24,8 +24,8 @@ import type { LeadFilters } from "@/lib/kanban/filters";
 import {
   applyFilters,
   filtersFromParams,
-  filtersToParams,
   filtroDeClienteAtivo,
+  hrefDosFiltros,
   parseBoardFilterPreference,
   preferenciaAplicavel,
   serializeBoardFilterPreference,
@@ -39,12 +39,30 @@ export function PipelinePageClient({
   initialName: string;
 }) {
   const t = useT();
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { activeOrg, user } = useAuth();
   const preferenceKey = `crm:board-filters:${user.id}`;
-  const filters = useMemo(() => filtersFromParams(searchParams), [searchParams]);
+  // A URL é o link compartilhável. O estado local é o que a tela desenha no
+  // clique: `router.replace` esperava o servidor reenviar a página, e o botão
+  // ficava em "Todas" com os cards antigos até essa volta. Motivo e
+  // qualificação filtram os cards que já estão no quadro.
+  const [filters, setFiltersState] = useState(() => {
+    const base = filtersFromParams(searchParams);
+    if (base.owner || typeof window === "undefined") return base;
+    const owner = preferenciaAplicavel(
+      parseBoardFilterPreference(window.localStorage.getItem(preferenceKey)),
+      false,
+    )?.owner;
+    return owner ? { ...base, owner } : base;
+  });
+  const consultaVista = useRef(searchParams.toString());
+  useEffect(() => {
+    const consulta = searchParams.toString();
+    if (consulta === consultaVista.current) return;
+    consultaVista.current = consulta;
+    setFiltersState(filtersFromParams(searchParams));
+  }, [searchParams]);
   const {
     data,
     isLoading,
@@ -59,23 +77,20 @@ export function PipelinePageClient({
   } = useBoard(pipelineId, filters);
   const setFilters = useCallback(
     (next: LeadFilters) => {
+      setFiltersState(next);
       window.localStorage.setItem(preferenceKey, serializeBoardFilterPreference(next));
-      const qs = filtersToParams(next);
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      const href = hrefDosFiltros(pathname, next);
+      consultaVista.current = href.includes("?") ? href.slice(href.indexOf("?") + 1) : "";
+      window.history.replaceState(window.history.state, "", href);
     },
-    [router, pathname, preferenceKey],
+    [pathname, preferenceKey],
   );
   useEffect(() => {
-    const reposta = preferenciaAplicavel(
-      parseBoardFilterPreference(window.localStorage.getItem(preferenceKey)),
-      searchParams.has("owner"),
-    );
-    if (!reposta) return;
-    const next = { ...filters, owner: reposta.owner };
-    const qs = filtersToParams(next);
-    if (!qs || qs === searchParams.toString()) return;
-    router.replace(`${pathname}?${qs}`, { scroll: false });
-  }, [filters, pathname, preferenceKey, router, searchParams]);
+    if (!filters.owner || searchParams.has("owner")) return;
+    const href = hrefDosFiltros(pathname, filters);
+    consultaVista.current = href.includes("?") ? href.slice(href.indexOf("?") + 1) : "";
+    window.history.replaceState(window.history.state, "", href);
+  }, [filters, pathname, searchParams]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [newOpen, setNewOpen] = useState(false);
   // Mesmo piso da tela "Etapas do funil" (minRole manager no catálogo): quem não
