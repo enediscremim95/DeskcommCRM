@@ -75,12 +75,20 @@ export function preferenciaAplicavel(
   return { owner: saved.owner };
 }
 
-/** Filtro resolvido no cliente, depois do total que o servidor mandou. */
-export function filtroDeClienteAtivo(f: LeadFilters): boolean {
+/**
+ * Filtro resolvido no cliente, depois do total que o servidor mandou.
+ *
+ * `lostReason` entra na interseção porque o tipo do quadro ganha esse campo
+ * no filtro de motivo; a qualificação já é `FiltroDeQualificacao | undefined`,
+ * e ausente (undefined) é "todas".
+ */
+export function filtroDeClienteAtivo(f: LeadFilters & { lostReason?: string }): boolean {
   return Boolean(
     (f.owner && f.owner !== "any") ||
       (f.status && f.status !== "all") ||
       f.tag ||
+      f.lostReason ||
+      f.qualification !== undefined ||
       f.search?.trim() ||
       f.overdueOnly ||
       typeof f.valueCentsMin === "number" ||
@@ -89,16 +97,19 @@ export function filtroDeClienteAtivo(f: LeadFilters): boolean {
 }
 
 /**
- * Com filtro de cliente, o total da etapa (todas as situações) mente: a coluna
- * fica vazia e o cabeçalho ainda diz "11 leads". Aí a conta é a dos cards
- * visíveis. Sem esse filtro, o total do servidor continua — a página carregada
- * pode ser menor que a etapa.
+ * Com filtro de cliente, o total da etapa mente. A conta dos cards visíveis
+ * só vale quando a etapa inteira já foi carregada: a página traz 50, e um
+ * filtro no navegador em cima disso mostraria 19 quando a coluna tem 284.
+ * Enquanto `temMais`, devolve `null` — o cabeçalho diz que ainda está
+ * carregando, em vez de um número pela metade.
  */
 export function totalDaColunaFiltrada(
   visiveis: number,
   totalServidor: number | undefined,
   filtrado: boolean,
-): number {
+  temMais = false,
+): number | null {
+  if (filtrado && temMais) return null;
   if (filtrado) return visiveis;
   return totalServidor ?? visiveis;
 }

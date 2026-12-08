@@ -12,8 +12,11 @@ import { KanbanCard, type GestoDeSelecao } from "./KanbanCard";
 interface StageColumnProps {
   stage: Stage;
   leads: Lead[];
-  total: number;
+  /** `null` = filtro ativo e ainda há página: não mostrar a contagem pela metade. */
+  total: number | null;
   hasMore?: boolean;
+  /** Com filtro no navegador, pede a página seguinte sozinho até acabar. */
+  seguirCarregando?: boolean;
   isLoadingMore?: boolean;
   loadError?: boolean;
   onLoadMore?: () => void;
@@ -67,6 +70,7 @@ export function StageColumn({
   leads,
   total,
   hasMore = false,
+  seguirCarregando = false,
   isLoadingMore = false,
   loadError = false,
   onLoadMore,
@@ -85,7 +89,7 @@ export function StageColumn({
 }: StageColumnProps) {
   const t = useT();
   const totalCents = leads.reduce((sum, l) => sum + (l.value_cents ?? 0), 0);
-  const listaCompleta = !hasMore && total === leads.length;
+  const listaCompleta = total != null && !hasMore && total === leads.length;
 
   const idsVisiveis = leads.map((l) => l.id);
   const selecionadosAqui = idsVisiveis.filter((id) => selectedLeadIds?.has(id)).length;
@@ -109,6 +113,14 @@ export function StageColumn({
     observer.observe(target);
     return () => observer.disconnect();
   }, [hasMore, isLoadingMore, loadError, onLoadMore]);
+
+  // O sentinela só dispara se estiver na tela. Com filtro, os 50 carregados
+  // podem encher a coluna e esconder o sentinela — e o cabeçalho ficaria em
+  // "carregando" para sempre. Por isso a página seguinte sai sozinha.
+  useEffect(() => {
+    if (!seguirCarregando || !hasMore || isLoadingMore || loadError) return;
+    onLoadMore?.();
+  }, [seguirCarregando, hasMore, isLoadingMore, loadError, onLoadMore]);
 
   const aoSelecionar = (leadId: string, gesto: GestoDeSelecao) => {
     if (gesto === "intervalo") {
@@ -180,10 +192,16 @@ export function StageColumn({
             Sem valor nenhum na coluna fica só a contagem: um "R$ 0" seria
             informação falsa com cara de número. */}
         <p className="mt-0.5 truncate pl-5 text-[11px] leading-4 text-text-muted tabular-nums">
-          {total} {total === 1 ? t("lead") : t("leads")}
-          {listaCompleta && totalCents > 0 && (
+          {total == null ? (
+            t("Carregando…")
+          ) : (
             <>
-              : <span className="font-medium text-text">{formatBRL(totalCents)}</span>
+              {total} {total === 1 ? t("lead") : t("leads")}
+              {listaCompleta && totalCents > 0 && (
+                <>
+                  : <span className="font-medium text-text">{formatBRL(totalCents)}</span>
+                </>
+              )}
             </>
           )}
         </p>

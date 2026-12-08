@@ -323,8 +323,14 @@ export function KanbanBoard({
                 key={stage.id}
                 stage={stage}
                 leads={leads}
-                total={totalDaColunaFiltrada(leads.length, page?.total, contagemDosVisiveis)}
+                total={totalDaColunaFiltrada(
+                  leads.length,
+                  page?.total,
+                  contagemDosVisiveis,
+                  page?.has_more ?? false,
+                )}
                 hasMore={page?.has_more ?? false}
+                seguirCarregando={contagemDosVisiveis}
                 isLoadingMore={loadingIds.has(stage.id)}
                 loadError={loadErrors.has(stage.id)}
                 onLoadMore={() => (onLoadMoreStage ?? queryResult.loadMoreStage)(stage.id)}

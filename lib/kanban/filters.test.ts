@@ -46,4 +46,18 @@ describe("contagem da coluna com filtro", () => {
     expect(totalDaColunaFiltrada(3, 11, false)).toBe(11);
     expect(totalDaColunaFiltrada(3, undefined, false)).toBe(3);
   });
+
+  it("motivo da perda e qualificação sozinhos também contam os cards visíveis", () => {
+    expect(filtroDeClienteAtivo({ lostReason: "Sem capital para investir" })).toBe(true);
+    expect(filtroDeClienteAtivo({ qualification: 1 })).toBe(true);
+    expect(filtroDeClienteAtivo({ qualification: "none" })).toBe(true);
+    expect(filtroDeClienteAtivo({})).toBe(false);
+  });
+
+  it("com mais páginas o filtro não publica a contagem parcial", () => {
+    const parcial = totalDaColunaFiltrada(19, 284, true, true);
+    expect(parcial).toBeNull();
+    expect(parcial).not.toBe(19);
+    expect(totalDaColunaFiltrada(19, 284, true, false)).toBe(19);
+  });
 });
