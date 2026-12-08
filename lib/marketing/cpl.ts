@@ -1,3 +1,5 @@
+import { rotuloDoMotivo } from "@/lib/leads/motivo-da-perda";
+
 /**
  * Custo por lead a partir dos leads do CRM e do gasto já gravado.
  *
@@ -347,7 +349,10 @@ export function montarRelatorioCpl(input: {
     }
     if (lead.status === "lost") {
       const motivo = lead.lost_reason?.trim();
-      if (motivo) motivos.set(motivo, (motivos.get(motivo) ?? 0) + 1);
+      if (motivo) {
+        const rotulo = rotuloDoMotivo(motivo);
+        motivos.set(rotulo, (motivos.get(rotulo) ?? 0) + 1);
+      }
     }
   }
 

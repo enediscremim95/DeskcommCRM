@@ -1,4 +1,5 @@
 import { boardDateRange, boardDatesToParams, type BoardDateFilter } from "@/lib/kanban/date-range";
+import { motivoCasaComFiltro } from "@/lib/leads/motivo-da-perda";
 import type { Lead } from "@/lib/types/leads";
 
 /**
@@ -122,7 +123,7 @@ export function applyFilters(leads: Lead[], f: LeadFilters): Lead[] {
     }
     if (f.status && f.status !== "all" && l.status !== f.status) return false;
     if (f.tag && !l.tags.includes(f.tag)) return false;
-    if (f.lostReason && (l.lost_reason ?? "") !== f.lostReason) return false;
+    if (f.lostReason && !motivoCasaComFiltro(l.lost_reason, f.lostReason)) return false;
     if (
       search &&
       !`${l.title} ${l.description ?? ""}`.toLowerCase().includes(search)

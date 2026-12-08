@@ -14,10 +14,7 @@ import {
 import { useUser } from "@/hooks/auth/AuthProvider";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useAssignableAgents } from "@/hooks/kanban/useAssignableAgents";
-import { useOpcoesDeFiltro } from "@/hooks/leads/useOpcoesDeFiltro";
-import { unirMotivosDePerda } from "@/lib/leads/filtros-do-quadro";
-import { motivoDaPerdaLegivel } from "@/lib/leads/motivo-da-perda";
-import { CANONICAL_LOST_REASONS } from "@/lib/schemas/leads";
+import { MOTIVOS_DE_PERDA } from "@/lib/leads/motivo-da-perda";
 import type { Lead, OwnerKind } from "@/lib/types/leads";
 import { OwnerBadge } from "./OwnerBadge";
 import {
@@ -118,19 +115,7 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
   );
 
   const tagLabel = filters.tag ?? t("Tag: todas");
-  const opcoes = useOpcoesDeFiltro();
-  const motivos = useMemo(
-    () =>
-      unirMotivosDePerda([
-        opcoes.data?.motivos ?? [],
-        CANONICAL_LOST_REASONS,
-        leads.map((lead) => lead.lost_reason),
-      ]),
-    [opcoes.data?.motivos, leads],
-  );
-  const motivoLabel = filters.lostReason
-    ? (motivoDaPerdaLegivel(filters.lostReason, null, t) ?? filters.lostReason)
-    : t("Todas");
+  const motivoLabel = filters.lostReason ?? t("Todas");
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2">
@@ -235,12 +220,12 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
             {t("Todas")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          {motivos.map((motivo) => (
+          {MOTIVOS_DE_PERDA.map((motivo) => (
             <DropdownMenuItem
               key={motivo}
               onClick={() => onChange({ ...filters, lostReason: motivo })}
             >
-              {motivoDaPerdaLegivel(motivo, null, t) ?? motivo}
+              {motivo}
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>

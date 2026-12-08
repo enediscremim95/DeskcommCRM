@@ -26,6 +26,7 @@ import type {
   ContactListQuery,
   ContactListQueryParams,
 } from "@/lib/schemas";
+import { motivoCasaComFiltro } from "@/lib/leads/motivo-da-perda";
 import { contactListQuerySchema } from "@/lib/schemas";
 
 type SB = SupabaseClient;
@@ -98,22 +99,22 @@ async function contatosComNegocio(
   const ids = new Set<string>();
   const pagina = 1_000;
   for (let inicio = 0; inicio < 20_000; inicio += pagina) {
-    let consulta = supabase
+    const { data, error } = await supabase
       .from("crm_leads")
-      .select("contact_id")
+      .select("contact_id, lost_reason")
       .eq("organization_id", ctx.organization_id)
       .not("contact_id", "is", null)
       .order("id")
       .range(inicio, inicio + pagina - 1);
-    if (filtro.lost_reason) consulta = consulta.eq("lost_reason", filtro.lost_reason);
 
-    const { data, error } = await consulta;
     if (error) {
       throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
     }
-    const linhas = (data ?? []) as Array<{ contact_id: string | null }>;
+    const linhas = (data ?? []) as Array<{ contact_id: string | null; lost_reason: string | null }>;
     for (const linha of linhas) {
-      if (linha.contact_id) ids.add(linha.contact_id);
+      if (linha.contact_id && motivoCasaComFiltro(linha.lost_reason, filtro.lost_reason ?? "")) {
+        ids.add(linha.contact_id);
+      }
     }
     if (linhas.length < pagina) break;
   }

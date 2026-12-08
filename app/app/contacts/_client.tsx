@@ -16,7 +16,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useContactList } from "@/hooks/contacts/useContactList";
-import { useOpcoesDeFiltro } from "@/hooks/leads/useOpcoesDeFiltro";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { ContactsTable } from "@/components/contacts/ContactsTable";
 // Diálogos pesados só são baixados na primeira abertura (a lista abre mais rápido, sobretudo no celular).
@@ -26,9 +25,7 @@ const MergeDialog = dynamic(() => import("@/components/contacts/MergeDialog").th
 import { BaixarLeadsButton } from "@/components/leads/BaixarLeadsButton";
 import { EmptyContacts } from "@/components/empty";
 import { roleAtLeast } from "@/lib/auth/types";
-import { unirMotivosDePerda } from "@/lib/leads/filtros-do-quadro";
-import { motivoDaPerdaLegivel } from "@/lib/leads/motivo-da-perda";
-import { CANONICAL_LOST_REASONS } from "@/lib/schemas/leads";
+import { MOTIVOS_DE_PERDA } from "@/lib/leads/motivo-da-perda";
 import type { ContactOrderBy } from "@/lib/schemas/contacts";
 
 const SOURCE_OPTIONS = [
@@ -73,11 +70,6 @@ export function ContactsListClient() {
       limit,
     }),
     [search, tag, source, lostReason, orderBy, orderDir, limit],
-  );
-  const opcoes = useOpcoesDeFiltro();
-  const motivos = useMemo(
-    () => unirMotivosDePerda([opcoes.data?.motivos ?? [], CANONICAL_LOST_REASONS]),
-    [opcoes.data?.motivos],
   );
   const q = useContactList(filters);
 
@@ -211,15 +203,15 @@ export function ContactsListClient() {
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm">
               {t("Motivo da perda")}:{" "}
-              {lostReason ? (motivoDaPerdaLegivel(lostReason, null, t) ?? lostReason) : t("Todas")}
+              {lostReason ?? t("Todas")}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="max-h-80">
             <DropdownMenuItem onClick={() => setLostReason(undefined)}>{t("Todas")}</DropdownMenuItem>
             <DropdownMenuSeparator />
-            {motivos.map((motivo) => (
+            {MOTIVOS_DE_PERDA.map((motivo) => (
               <DropdownMenuItem key={motivo} onClick={() => setLostReason(motivo)}>
-                {motivoDaPerdaLegivel(motivo, null, t) ?? motivo}
+                {motivo}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
