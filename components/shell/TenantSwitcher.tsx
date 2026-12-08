@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { useT } from "@/hooks/i18n/useT";
@@ -38,7 +38,7 @@ export const PRAZO_DA_TROCA_MS = 20_000;
  * a lista aberta. Um fechamento de verdade — clique fora, Escape, escolher —
  * chega depois desta folga.
  */
-export const FOLGA_DO_CLIQUE_MS = 400;
+export const FOLGA_DO_CLIQUE_MS = 1_500;
 
 export function fechamentoPrematuro(abertoEm: number, agora: number): boolean {
   return agora - abertoEm >= 0 && agora - abertoEm < FOLGA_DO_CLIQUE_MS;
@@ -64,7 +64,6 @@ export function TenantSwitcher() {
   const [busca, setBusca] = useState("");
   const [aberto, setAberto] = useState(false);
   const abertoEm = useRef(0);
-  const buscaRef = useRef<HTMLInputElement>(null);
   // Trava SÍNCRONA: o estado `isPending` só vale no próximo render, e dois
   // eventos do mesmo toque (select + click) passavam os dois.
   const emTroca = useRef(false);
@@ -89,13 +88,6 @@ export function TenantSwitcher() {
   };
 
   const mostrarBusca = user.organizations.length >= MINIMO_PARA_BUSCAR;
-  useEffect(() => {
-    if (!aberto || !mostrarBusca) return;
-    // Foco no mesmo instante do clique fecha o menu. O quadro seguinte ainda
-    // cai na folga que ignora esse fechamento, então a lista permanece aberta.
-    const id = requestAnimationFrame(() => buscaRef.current?.focus());
-    return () => cancelAnimationFrame(id);
-  }, [aberto, mostrarBusca]);
 
   if (user.organizations.length <= 1 && !user.is_platform_admin) return null;
 
@@ -128,7 +120,6 @@ export function TenantSwitcher() {
         {mostrarBusca && (
           <div className="px-2 pt-1 pb-2" onKeyDown={(event) => event.stopPropagation()}>
             <Input
-              ref={buscaRef}
               value={busca}
               onChange={(event) => setBusca(event.target.value)}
               placeholder={t("Buscar organização…")}
