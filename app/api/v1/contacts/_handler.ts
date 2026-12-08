@@ -86,6 +86,45 @@ export interface ListContactsResult {
   has_more: boolean;
 }
 
+/**
+ * Contatos com ao menos um negócio na nota pedida.
+ * A nota mora no lead; a lista de contatos não tem essa coluna.
+ * `crm_leads.qualification` existe desde a migration 0256 e ainda não está
+ * no types gerado — o cast fica só nesta leitura.
+ */
+async function contatosComQualificacao(
+  supabase: SB,
+  organizationId: string,
+  qualification: NonNullable<ContactListQuery["qualification"]>,
+  requestId: string,
+): Promise<string[]> {
+  const ids = new Set<string>();
+  const pagina = 1_000;
+  for (let inicio = 0; inicio < 20_000; inicio += pagina) {
+    let consulta = supabase
+      .from("crm_leads")
+      .select("contact_id")
+      .eq("organization_id", organizationId)
+      .not("contact_id", "is", null)
+      .order("id")
+      .range(inicio, inicio + pagina - 1);
+    consulta =
+      qualification === "none"
+        ? consulta.is("qualification" as never, null)
+        : consulta.eq("qualification" as never, Number(qualification));
+    const { data, error } = await consulta;
+    if (error) {
+      throw new ApiError(500, "internal_error", undefined, requestId, error.message);
+    }
+    const linhas = (data ?? []) as Array<{ contact_id: string | null }>;
+    for (const linha of linhas) {
+      if (linha.contact_id) ids.add(linha.contact_id);
+    }
+    if (linhas.length < pagina) break;
+  }
+  return [...ids];
+}
+
 export async function listContactsHandler(
   supabase: SB,
   ctx: HandlerCtx,
@@ -164,6 +203,16 @@ export async function listContactsHandler(
   }
   if (q.tag) query = query.contains("tags", [q.tag]);
   if (q.source) query = query.eq("source", q.source);
+  if (q.qualification) {
+    const ids = await contatosComQualificacao(
+      supabase,
+      ctx.organization_id,
+      q.qualification,
+      ctx.requestId,
+    );
+    if (ids.length === 0) return { contacts: [], cursor: null, has_more: false };
+    query = query.in("id", ids);
+  }
 
   if (q.cursor) {
     const c = decodeCursor(q.cursor);
