@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useContactList } from "@/hooks/contacts/useContactList";
+import { useOpcoesDeFiltro } from "@/hooks/leads/useOpcoesDeFiltro";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { ContactsTable } from "@/components/contacts/ContactsTable";
 // Diálogos pesados só são baixados na primeira abertura (a lista abre mais rápido, sobretudo no celular).
@@ -25,6 +26,9 @@ const MergeDialog = dynamic(() => import("@/components/contacts/MergeDialog").th
 import { BaixarLeadsButton } from "@/components/leads/BaixarLeadsButton";
 import { EmptyContacts } from "@/components/empty";
 import { roleAtLeast } from "@/lib/auth/types";
+import { unirMotivosDePerda } from "@/lib/leads/filtros-do-quadro";
+import { motivoDaPerdaLegivel } from "@/lib/leads/motivo-da-perda";
+import { CANONICAL_LOST_REASONS } from "@/lib/schemas/leads";
 import type { ContactOrderBy } from "@/lib/schemas/contacts";
 
 const SOURCE_OPTIONS = [
@@ -45,6 +49,7 @@ export function ContactsListClient() {
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | undefined>(undefined);
   const [source, setSource] = useState<string | undefined>(undefined);
+  const [lostReason, setLostReason] = useState<string | undefined>(undefined);
   const [orderBy, setOrderBy] = useState<ContactOrderBy>("last_activity_at");
   const [orderDir, setOrderDir] = useState<"asc" | "desc">("desc");
   const [limit, setLimit] = useState<number>(25);
@@ -58,8 +63,21 @@ export function ContactsListClient() {
   }, [searchInput]);
 
   const filters = useMemo(
-    () => ({ search, tag, source, order_by: orderBy, order_dir: orderDir, limit }),
-    [search, tag, source, orderBy, orderDir, limit],
+    () => ({
+      search,
+      tag,
+      source,
+      lost_reason: lostReason,
+      order_by: orderBy,
+      order_dir: orderDir,
+      limit,
+    }),
+    [search, tag, source, lostReason, orderBy, orderDir, limit],
+  );
+  const opcoes = useOpcoesDeFiltro();
+  const motivos = useMemo(
+    () => unirMotivosDePerda([opcoes.data?.motivos ?? [], CANONICAL_LOST_REASONS]),
+    [opcoes.data?.motivos],
   );
   const q = useContactList(filters);
 
@@ -189,7 +207,25 @@ export function ContactsListClient() {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        {(search || tag || source) && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm">
+              {t("Motivo da perda")}:{" "}
+              {lostReason ? (motivoDaPerdaLegivel(lostReason, null, t) ?? lostReason) : t("Todas")}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="max-h-80">
+            <DropdownMenuItem onClick={() => setLostReason(undefined)}>{t("Todas")}</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {motivos.map((motivo) => (
+              <DropdownMenuItem key={motivo} onClick={() => setLostReason(motivo)}>
+                {motivoDaPerdaLegivel(motivo, null, t) ?? motivo}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {(search || tag || source || lostReason) && (
           <Button
             variant="ghost"
             size="sm"
@@ -198,6 +234,7 @@ export function ContactsListClient() {
               setSearch("");
               setTag(undefined);
               setSource(undefined);
+              setLostReason(undefined);
             }}
           >
             {t("Limpar filtros")}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { parseBoardFilterPreference, serializeBoardFilterPreference } from "./filters";
+import { applyFilters, parseBoardFilterPreference, serializeBoardFilterPreference } from "./filters";
+import type { Lead } from "@/lib/types/leads";
 
 describe("preferências dos filtros do quadro", () => {
   it("persiste apenas negociações e situação", () => {
@@ -12,6 +13,15 @@ describe("preferências dos filtros do quadro", () => {
         tag: "vip",
       }),
     ).toBe('{"owner":"user-1","status":"lost"}');
+  });
+
+  it("filtra pelo motivo de perda gravado no lead", () => {
+    const leads = [
+      { id: "1", lost_reason: "price", tags: [], status: "lost" },
+      { id: "5", lost_reason: "no_response", tags: [], status: "lost" },
+    ] as unknown as Lead[];
+
+    expect(applyFilters(leads, { lostReason: "price" }).map((lead) => lead.id)).toEqual(["1"]);
   });
 
   it("ignora JSON inválido e situação desconhecida", () => {

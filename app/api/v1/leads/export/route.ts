@@ -10,6 +10,7 @@ import {
   slugSeguroParaArquivo,
   type LeadParaExportacao,
 } from "@/lib/leads/exportar-csv";
+import { ehLeadDeTeste } from "@/lib/marketing/cpl";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -139,18 +140,25 @@ export async function GET(): Promise<Response> {
     );
   }
 
+  const exportaveis = leads.filter((lead) => !ehLeadDeTeste(lead));
+
   await audit({
     action: "lead.exported",
     actorUserId: authz.user.id,
     organizationId,
     resourceType: "crm_leads",
     requestId,
-    metadata: { quantidade_linhas: leads.length },
+    metadata: {
+      quantidade_linhas: exportaveis.length,
+      ...(exportaveis.length === leads.length
+        ? {}
+        : { excluidos_teste: leads.length - exportaveis.length }),
+    },
   });
 
   const slug = slugSeguroParaArquivo(organizacao.data.slug);
   const nome = `leads-${slug}-${dataDoArquivo(new Date())}.csv`;
-  return new Response(montarCsvDeLeads(leads), {
+  return new Response(montarCsvDeLeads(exportaveis), {
     status: 200,
     headers: {
       "Cache-Control": "no-store",

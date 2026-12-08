@@ -86,6 +86,40 @@ export interface ListContactsResult {
   has_more: boolean;
 }
 
+/**
+ * Contatos que têm ao menos um negócio com o motivo pedido.
+ * A lista de contatos não guarda esses campos — eles moram no lead.
+ */
+async function contatosComNegocio(
+  supabase: SB,
+  ctx: HandlerCtx,
+  filtro: ContactListQuery,
+): Promise<string[]> {
+  const ids = new Set<string>();
+  const pagina = 1_000;
+  for (let inicio = 0; inicio < 20_000; inicio += pagina) {
+    let consulta = supabase
+      .from("crm_leads")
+      .select("contact_id")
+      .eq("organization_id", ctx.organization_id)
+      .not("contact_id", "is", null)
+      .order("id")
+      .range(inicio, inicio + pagina - 1);
+    if (filtro.lost_reason) consulta = consulta.eq("lost_reason", filtro.lost_reason);
+
+    const { data, error } = await consulta;
+    if (error) {
+      throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+    }
+    const linhas = (data ?? []) as Array<{ contact_id: string | null }>;
+    for (const linha of linhas) {
+      if (linha.contact_id) ids.add(linha.contact_id);
+    }
+    if (linhas.length < pagina) break;
+  }
+  return [...ids];
+}
+
 export async function listContactsHandler(
   supabase: SB,
   ctx: HandlerCtx,
@@ -164,6 +198,11 @@ export async function listContactsHandler(
   }
   if (q.tag) query = query.contains("tags", [q.tag]);
   if (q.source) query = query.eq("source", q.source);
+  if (q.lost_reason) {
+    const ids = await contatosComNegocio(supabase, ctx, q);
+    if (ids.length === 0) return { contacts: [], cursor: null, has_more: false };
+    query = query.in("id", ids);
+  }
 
   if (q.cursor) {
     const c = decodeCursor(q.cursor);

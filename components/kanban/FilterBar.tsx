@@ -14,6 +14,10 @@ import {
 import { useUser } from "@/hooks/auth/AuthProvider";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useAssignableAgents } from "@/hooks/kanban/useAssignableAgents";
+import { useOpcoesDeFiltro } from "@/hooks/leads/useOpcoesDeFiltro";
+import { unirMotivosDePerda } from "@/lib/leads/filtros-do-quadro";
+import { motivoDaPerdaLegivel } from "@/lib/leads/motivo-da-perda";
+import { CANONICAL_LOST_REASONS } from "@/lib/schemas/leads";
 import type { Lead, OwnerKind } from "@/lib/types/leads";
 import { OwnerBadge } from "./OwnerBadge";
 import {
@@ -114,6 +118,19 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
   );
 
   const tagLabel = filters.tag ?? t("Tag: todas");
+  const opcoes = useOpcoesDeFiltro();
+  const motivos = useMemo(
+    () =>
+      unirMotivosDePerda([
+        opcoes.data?.motivos ?? [],
+        CANONICAL_LOST_REASONS,
+        leads.map((lead) => lead.lost_reason),
+      ]),
+    [opcoes.data?.motivos, leads],
+  );
+  const motivoLabel = filters.lostReason
+    ? (motivoDaPerdaLegivel(filters.lostReason, null, t) ?? filters.lostReason)
+    : t("Todas");
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2">
@@ -207,6 +224,28 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
         </DropdownMenuContent>
       </DropdownMenu>
 
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm">
+            {t("Motivo da perda")}: {motivoLabel}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="max-h-80">
+          <DropdownMenuItem onClick={() => onChange({ ...filters, lostReason: undefined })}>
+            {t("Todas")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {motivos.map((motivo) => (
+            <DropdownMenuItem
+              key={motivo}
+              onClick={() => onChange({ ...filters, lostReason: motivo })}
+            >
+              {motivoDaPerdaLegivel(motivo, null, t) ?? motivo}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
       <label
         className={cn(
           "flex cursor-pointer select-none items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm",
@@ -242,6 +281,7 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
       {(filters.dateFrom || filters.dateUntil || filters.search ||
         filters.owner ||
         filters.tag ||
+        filters.lostReason ||
         filters.overdueOnly ||
         (filters.status && filters.status !== "all")) && (
         <Button

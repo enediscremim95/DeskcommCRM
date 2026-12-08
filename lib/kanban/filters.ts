@@ -22,6 +22,8 @@ export interface LeadFilters extends BoardDateFilter {
   owner?: string | "any" | "unassigned";
   status?: "all" | "open" | "won" | "lost";
   tag?: string;
+  /** Valor gravado em `lost_reason`. Ausente = todos. */
+  lostReason?: string;
   search?: string;
   valueCentsMin?: number | null;
   valueCentsMax?: number | null;
@@ -73,6 +75,7 @@ export function filtersFromParams(
         ? status
         : "all",
     tag: tag ?? undefined,
+    lostReason: sp.get("lost_reason") || undefined,
     search: search ?? undefined,
     overdueOnly: sp.get("overdue") === "1" || undefined,
   };
@@ -83,6 +86,7 @@ export function filtersToParams(f: LeadFilters): string {
   if (f.owner && f.owner !== "any") p.set("owner", f.owner);
   if (f.status && f.status !== "all") p.set("status", f.status);
   if (f.tag) p.set("tag", f.tag);
+  if (f.lostReason) p.set("lost_reason", f.lostReason);
   if (f.search?.trim()) p.set("q", f.search.trim());
   if (f.overdueOnly) p.set("overdue", "1");
   return p.toString();
@@ -118,6 +122,7 @@ export function applyFilters(leads: Lead[], f: LeadFilters): Lead[] {
     }
     if (f.status && f.status !== "all" && l.status !== f.status) return false;
     if (f.tag && !l.tags.includes(f.tag)) return false;
+    if (f.lostReason && (l.lost_reason ?? "") !== f.lostReason) return false;
     if (
       search &&
       !`${l.title} ${l.description ?? ""}`.toLowerCase().includes(search)
