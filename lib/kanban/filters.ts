@@ -1,4 +1,9 @@
 import { boardDateRange, boardDatesToParams, type BoardDateFilter } from "@/lib/kanban/date-range";
+import {
+  leadPassaNoFiltroDeQualificacao,
+  parseFiltroDeQualificacao,
+  type FiltroDeQualificacao,
+} from "@/lib/leads/opcoes-de-qualificacao";
 import type { Lead } from "@/lib/types/leads";
 
 /**
@@ -22,6 +27,8 @@ export interface LeadFilters extends BoardDateFilter {
   owner?: string | "any" | "unassigned";
   status?: "all" | "open" | "won" | "lost";
   tag?: string;
+  /** Nota humana. `"none"` = sem nota. Ausente = todas. */
+  qualification?: FiltroDeQualificacao;
   search?: string;
   valueCentsMin?: number | null;
   valueCentsMax?: number | null;
@@ -117,6 +124,7 @@ export function filtersFromParams(
         ? status
         : "all",
     tag: tag ?? undefined,
+    qualification: parseFiltroDeQualificacao(sp.get("qualification")),
     search: search ?? undefined,
     overdueOnly: sp.get("overdue") === "1" || undefined,
   };
@@ -127,6 +135,7 @@ export function filtersToParams(f: LeadFilters): string {
   if (f.owner && f.owner !== "any") p.set("owner", f.owner);
   if (f.status && f.status !== "all") p.set("status", f.status);
   if (f.tag) p.set("tag", f.tag);
+  if (f.qualification !== undefined) p.set("qualification", String(f.qualification));
   if (f.search?.trim()) p.set("q", f.search.trim());
   if (f.overdueOnly) p.set("overdue", "1");
   return p.toString();
@@ -162,6 +171,7 @@ export function applyFilters(leads: Lead[], f: LeadFilters): Lead[] {
     }
     if (f.status && f.status !== "all" && l.status !== f.status) return false;
     if (f.tag && !l.tags.includes(f.tag)) return false;
+    if (!leadPassaNoFiltroDeQualificacao(l.qualification, f.qualification)) return false;
     if (
       search &&
       !`${l.title} ${l.description ?? ""}`.toLowerCase().includes(search)

@@ -83,6 +83,8 @@ export const contactListQuerySchema = z.object({
   search: z.string().optional(),
   tag: z.string().optional(),
   source: z.string().optional(),
+  /** Nota do negócio: `1`–`5`, ou `none` para lead sem nota. */
+  qualification: z.enum(["none", "1", "2", "3", "4", "5"]).optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   order_by: z.enum(CONTACT_ORDER_BY).default("last_activity_at"),
