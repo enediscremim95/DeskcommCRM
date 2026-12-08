@@ -28,6 +28,7 @@ import type { FiltroDeQualificacao as NotaDoFiltro } from "@/lib/leads/opcoes-de
 import { EmptyContacts } from "@/components/empty";
 import { roleAtLeast } from "@/lib/auth/types";
 import { MOTIVOS_DE_PERDA } from "@/lib/leads/motivo-da-perda";
+import { limparFiltrosDeContato } from "./filtros";
 import type { ContactOrderBy } from "@/lib/schemas/contacts";
 
 const SOURCE_OPTIONS = [
@@ -228,12 +229,13 @@ export function ContactsListClient() {
             variant="ghost"
             size="sm"
             onClick={() => {
-              setSearchInput("");
-              setSearch("");
-              setTag(undefined);
-              setSource(undefined);
-              setLostReason(undefined);
-              setQualification(undefined);
+              const limpo = limparFiltrosDeContato();
+              setSearchInput(limpo.search);
+              setSearch(limpo.search);
+              setTag(limpo.tag);
+              setSource(limpo.source);
+              setLostReason(limpo.lostReason);
+              setQualification(limpo.qualification);
             }}
           >
             {t("Limpar filtros")}

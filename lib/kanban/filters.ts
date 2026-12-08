@@ -139,6 +139,35 @@ export function filtersFromParams(
   };
 }
 
+/** Estado do botão Limpar filtros: nenhum filtro de cliente nem de período. */
+export function filtrosZerados(): LeadFilters {
+  return {
+    status: "all",
+    owner: undefined,
+    tag: undefined,
+    lostReason: undefined,
+    qualification: undefined,
+    search: undefined,
+    overdueOnly: undefined,
+    dateFrom: undefined,
+    dateUntil: undefined,
+  };
+}
+
+/** URL completa. Sem query quando não há filtro — não preserva o `?` anterior. */
+export function hrefDosFiltros(pathname: string, filtros: LeadFilters): string {
+  const qs = filtersToParams(filtros);
+  return qs ? `${pathname}?${qs}` : pathname;
+}
+
+/**
+ * Motivo, qualificação, situação, dono, tag e busca rodam no navegador.
+ * Só o período muda a chave do quadro e pede os cards de novo ao servidor.
+ */
+export function filtroPedeQuadroNovo(antes: LeadFilters, depois: LeadFilters): boolean {
+  return boardDatesToParams(antes) !== boardDatesToParams(depois);
+}
+
 export function filtersToParams(f: LeadFilters): string {
   const p = new URLSearchParams(boardDatesToParams(f));
   if (f.owner && f.owner !== "any") p.set("owner", f.owner);

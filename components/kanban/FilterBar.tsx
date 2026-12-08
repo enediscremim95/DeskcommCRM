@@ -21,6 +21,7 @@ import { OwnerBadge } from "./OwnerBadge";
 import {
   agentOwnerFilter,
   parseAgentOwnerFilter,
+  filtrosZerados,
   type LeadFilters,
 } from "@/lib/kanban/filters";
 import { rotulosDeResponsaveis } from "@/lib/kanban/rotulo-responsavel";
@@ -291,7 +292,7 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
           size="sm"
           onClick={() => {
             setSearchInput("");
-            onChange({ status: "all" });
+            onChange(filtrosZerados());
           }}
         >
           {t("Limpar filtros")}

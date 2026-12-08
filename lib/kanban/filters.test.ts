@@ -5,6 +5,10 @@ import type { Lead } from "@/lib/types/leads";
 import {
   applyFilters,
   filtroDeClienteAtivo,
+  filtroPedeQuadroNovo,
+  filtrosZerados,
+  filtersToParams,
+  hrefDosFiltros,
   parseBoardFilterPreference,
   preferenciaAplicavel,
   serializeBoardFilterPreference,
@@ -65,6 +69,34 @@ describe("contagem da coluna com filtro", () => {
     expect(filtroDeClienteAtivo({ qualification: 1 })).toBe(true);
     expect(filtroDeClienteAtivo({ qualification: "none" })).toBe(true);
     expect(filtroDeClienteAtivo({})).toBe(false);
+  });
+
+  it("limpar filtros tira motivo da perda e qualificação da URL", () => {
+    const cheio = {
+      status: "lost" as const,
+      lostReason: "Sem capital para investir",
+      qualification: 3 as const,
+      tag: "vip",
+      search: "ana",
+      overdueOnly: true,
+      owner: "user-1",
+    };
+    expect(filtersToParams(cheio)).toContain("lost_reason=");
+    expect(filtersToParams(cheio)).toContain("qualification=3");
+    const limpo = filtrosZerados();
+    expect(limpo.lostReason).toBeUndefined();
+    expect(limpo.qualification).toBeUndefined();
+    expect(filtersToParams(limpo)).toBe("");
+    expect(hrefDosFiltros("/app/pipelines/funil", limpo)).toBe("/app/pipelines/funil");
+    expect(hrefDosFiltros("/app/pipelines/funil", cheio)).toContain("lost_reason=");
+    expect(hrefDosFiltros("/app/pipelines/funil", cheio)).toContain("qualification=3");
+  });
+
+  it("motivo e qualificação não pedem o quadro de novo ao servidor", () => {
+    const base = { status: "lost" as const };
+    expect(filtroPedeQuadroNovo(base, { ...base, lostReason: "Sem capital para investir" })).toBe(false);
+    expect(filtroPedeQuadroNovo(base, { ...base, qualification: "none" })).toBe(false);
+    expect(filtroPedeQuadroNovo(base, { ...base, dateFrom: "2026-01-01" })).toBe(true);
   });
 
   it("com mais páginas o filtro não publica a contagem parcial", () => {
