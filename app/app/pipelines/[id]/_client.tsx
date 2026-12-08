@@ -47,15 +47,7 @@ export function PipelinePageClient({
   // clique: `router.replace` esperava o servidor reenviar a página, e o botão
   // ficava em "Todas" com os cards antigos até essa volta. Motivo e
   // qualificação filtram os cards que já estão no quadro.
-  const [filters, setFiltersState] = useState(() => {
-    const base = filtersFromParams(searchParams);
-    if (base.owner || typeof window === "undefined") return base;
-    const owner = preferenciaAplicavel(
-      parseBoardFilterPreference(window.localStorage.getItem(preferenceKey)),
-      false,
-    )?.owner;
-    return owner ? { ...base, owner } : base;
-  });
+  const [filters, setFiltersState] = useState(() => filtersFromParams(searchParams));
   const consultaVista = useRef(searchParams.toString());
   useEffect(() => {
     const consulta = searchParams.toString();
@@ -86,11 +78,14 @@ export function PipelinePageClient({
     [pathname, preferenceKey],
   );
   useEffect(() => {
-    if (!filters.owner || searchParams.has("owner")) return;
-    const href = hrefDosFiltros(pathname, filters);
-    consultaVista.current = href.includes("?") ? href.slice(href.indexOf("?") + 1) : "";
-    window.history.replaceState(window.history.state, "", href);
-  }, [filters, pathname, searchParams]);
+    if (filters.owner || searchParams.has("owner")) return;
+    const owner = preferenciaAplicavel(
+      parseBoardFilterPreference(window.localStorage.getItem(preferenceKey)),
+      false,
+    )?.owner;
+    if (!owner) return;
+    setFilters({ ...filters, owner });
+  }, [filters, pathname, preferenceKey, searchParams, setFilters]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [newOpen, setNewOpen] = useState(false);
   // Mesmo piso da tela "Etapas do funil" (minRole manager no catálogo): quem não
