@@ -29,36 +29,45 @@ beforeEach(() => mutateAsync.mockClear());
 afterEach(cleanup);
 
 describe("LoseLeadDialog", () => {
-  it("mostra a lista do funil e envia o texto configurado literalmente", async () => {
-    renderDialog(["Região indisponível", "Dados inválidos/Fake", "Outro"]);
+  it("mostra as 15 opções nesta ordem e envia o rótulo no Confirmar", async () => {
+    renderDialog(["lista que não pode substituir as 15"]);
 
-    expect(screen.getByRole("radio", { name: "Região indisponível" })).toBeTruthy();
-    expect(screen.queryByRole("radio", { name: "Preço" })).toBeNull();
+    const radios = screen.getAllByRole("radio").map((radio) => radio.getAttribute("value"));
+    expect(radios).toEqual([
+      "Região indisponível",
+      "Dados inválidos/Fake",
+      "Duplicidade",
+      "Fornecedor",
+      "Teste",
+      "Motivos pessoais",
+      "Não se identificou com o modelo",
+      "Sem capital para investir",
+      "Fora do perfil de investimento",
+      "Optou por outra franquia",
+      "Projeto para o futuro",
+      "Perfil não aprovado",
+      "Sem contato / +7 tentativas",
+      "Sem interesse / Apenas curioso",
+      "Outro",
+    ]);
+    expect(document.querySelector("[class*='max-h-']")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("radio", { name: "Região indisponível" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Fornecedor" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
 
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({
         leadId: "lead-1",
         input: {
-          lost_reason: "Região indisponível",
+          lost_reason: "Fornecedor",
           lost_reason_detail: null,
         },
       }),
     );
   });
 
-  it("usa a lista canônica quando o funil não tem motivos", () => {
-    renderDialog([]);
-
-    expect(screen.getByRole("radio", { name: "Cliente solicitou cancelamento" })).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Preço" })).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Outro motivo" })).toBeTruthy();
-  });
-
-  it("pede e envia detalhe para Outro configurado", async () => {
-    renderDialog(["Outro"]);
+  it("pede e envia detalhe para Outro", async () => {
+    renderDialog();
 
     fireEvent.click(screen.getByRole("radio", { name: "Outro" }));
     fireEvent.change(screen.getByLabelText("Detalhe (opcional)"), {

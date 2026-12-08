@@ -18,6 +18,7 @@ import { totalDaColunaFiltrada } from "@/lib/kanban/filters";
 import { positionForPaginatedDrop } from "@/lib/kanban/paginated-move";
 import type { Lead } from "@/lib/types/leads";
 import type { BoardStagePage, Pipeline, Stage } from "@/lib/kanban/types";
+import { LoseLeadDialog } from "./LoseLeadDialog";
 import { StageColumn } from "./StageColumn";
 import { LeadDossier } from "./LeadDossier";
 import { camposDoFunil } from "@/lib/leads/campos-do-funil";
@@ -164,6 +165,7 @@ export function KanbanBoard({
   }, [leadInicial, router]);
   const [internalSelected, setInternalSelected] = useState<Set<string>>(new Set());
   const [summaryLeadId, setSummaryLeadId] = useState<string | null>(null);
+  const [leadParaPerder, setLeadParaPerder] = useState<Lead | null>(null);
   const selectedLeadIds = useMemo(
     () => (selectedIds ? new Set(selectedIds) : internalSelected),
     [selectedIds, internalSelected],
@@ -248,6 +250,11 @@ export function KanbanBoard({
       if (!lead) return;
 
       const destStageId = destination.droppableId;
+      const destino = data.stages.find((stage) => stage.id === destStageId);
+      if (destino?.is_lost) {
+        setLeadParaPerder(lead);
+        return;
+      }
       const destList = (grouped.get(destStageId) ?? []).filter((l) => l.id !== draggableId);
 
       const newPosition = positionForPaginatedDrop(
@@ -351,6 +358,17 @@ export function KanbanBoard({
           })}
         </DragScroll>
       </DragDropContext>
+      {leadParaPerder && (
+        <LoseLeadDialog
+          open
+          onOpenChange={(aberto) => {
+            if (!aberto) setLeadParaPerder(null);
+          }}
+          leadId={leadParaPerder.id}
+          pipelineId={pipelineId}
+          onLost={() => setLeadParaPerder(null)}
+        />
+      )}
       {summaryLead && (
         <LeadDossier
           open

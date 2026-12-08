@@ -236,6 +236,28 @@ describe("GET /api/v1/leads/export", () => {
     expect(audit).not.toHaveBeenCalled();
   });
 
+  it("não exporta lead marcado como teste", async () => {
+    const base = lead().contacts!;
+    supabaseFalso([
+      lead({
+        id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+        lost_reason: "Teste",
+        contacts: { ...base, display_name: "LEAD DE TESTE" },
+      }),
+      lead({
+        id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+        contacts: { ...base, display_name: "LEAD VALIDO" },
+      }),
+    ]);
+
+    const response = await GET();
+    const csv = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(csv).not.toContain("LEAD DE TESTE");
+    expect(csv).toContain("LEAD VALIDO");
+  });
+
   it("audita ator, organização e quantidade sem conteúdo pessoal", async () => {
     supabaseFalso([lead()]);
 

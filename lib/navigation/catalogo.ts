@@ -567,6 +567,16 @@ export const NAV_CATALOG = [
     integration: "windsor",
   },
   {
+    href: "/app/cpl",
+    label: "Custo por lead",
+    description: "Gasto do anúncio dividido pelos leads que chegaram ao CRM no período.",
+    icon: "ChartBar",
+    group: "analise",
+    section: "Os números do período",
+    minRole: "manager",
+    sidebar: true,
+  },
+  {
     // O Relatório responde à visão recorrente de custo por resultado. Meta Ads
     // preserva o detalhe por campanha para uma análise deliberada, acessível no
     // hub e na paleta sem voltar a ocupar o menu lateral.

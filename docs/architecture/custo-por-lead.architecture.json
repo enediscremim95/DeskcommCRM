@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Custo por lead",
+    "subtitle": "Leads do CRM cruzados com o gasto já gravado, sem somar o anúncio duas vezes",
+    "output": "custo-por-lead.html",
+    "quality_profile": "standard"
+  },
+  "lanes": [
+    { "id": "crm", "label": "CRM" },
+    { "id": "gasto", "label": "gasto" },
+    { "id": "tela", "label": "tela" }
+  ],
+  "mainPath": ["leads", "conta", "tela"],
+  "nodes": [
+    { "id": "leads", "lane": "crm", "col": 0, "type": "service", "label": "crm_leads com UTM e motivo" },
+    { "id": "gastos", "lane": "gasto", "col": 0, "type": "service", "label": "traffic_dashboard_facts no nível de conjunto" },
+    { "id": "conta", "lane": "gasto", "col": 1, "type": "service", "label": "CPL por campanha, conjunto, criativo e mês" },
+    { "id": "tela", "lane": "tela", "col": 2, "type": "service", "label": "Tela Custo por lead e filtros do quadro" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "leads", "to": "conta", "label": "utm_source, campanha, conjunto, criativo; sem teste" },
+    { "id": "e2", "from": "gastos", "to": "conta", "label": "só conjunto nos totais; anúncio só no criativo" },
+    { "id": "e3", "from": "conta", "to": "tela", "label": "período e sem gasto quando não há linha" }
+  ]
+}

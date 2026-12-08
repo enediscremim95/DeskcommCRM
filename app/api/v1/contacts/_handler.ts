@@ -26,6 +26,7 @@ import type {
   ContactListQuery,
   ContactListQueryParams,
 } from "@/lib/schemas";
+import { motivoCasaComFiltro } from "@/lib/leads/motivo-da-perda";
 import { contactListQuerySchema } from "@/lib/schemas";
 
 type SB = SupabaseClient;
@@ -87,42 +88,52 @@ export interface ListContactsResult {
 }
 
 /**
- * Contatos com ao menos um negócio na nota pedida.
- * A nota mora no lead; a lista de contatos não tem essa coluna.
- * `crm_leads.qualification` existe desde a migration 0256 e ainda não está
- * no types gerado — o cast fica só nesta leitura.
+ * Contatos com ao menos um negócio na nota e/ou no motivo pedidos.
+ * Os dois campos moram no lead; a lista de contatos não tem essas colunas.
+ * `qualification` ainda não está no types gerado — o cast fica só nesta leitura.
  */
-async function contatosComQualificacao(
+async function contatosDosNegocios(
   supabase: SB,
   organizationId: string,
-  qualification: NonNullable<ContactListQuery["qualification"]>,
   requestId: string,
+  filtro: Pick<ContactListQuery, "lost_reason" | "qualification">,
 ): Promise<string[]> {
-  const ids = new Set<string>();
+  const porMotivo = new Set<string>();
+  const porNota = new Set<string>();
   const pagina = 1_000;
   for (let inicio = 0; inicio < 20_000; inicio += pagina) {
-    let consulta = supabase
+    const { data, error } = await supabase
       .from("crm_leads")
-      .select("contact_id")
+      .select("contact_id, lost_reason, qualification")
       .eq("organization_id", organizationId)
       .not("contact_id", "is", null)
       .order("id")
       .range(inicio, inicio + pagina - 1);
-    consulta =
-      qualification === "none"
-        ? consulta.is("qualification" as never, null)
-        : consulta.eq("qualification" as never, Number(qualification));
-    const { data, error } = await consulta;
     if (error) {
       throw new ApiError(500, "internal_error", undefined, requestId, error.message);
     }
-    const linhas = (data ?? []) as Array<{ contact_id: string | null }>;
+    const linhas = (data ?? []) as Array<{
+      contact_id: string | null;
+      lost_reason: string | null;
+      qualification: number | null;
+    }>;
     for (const linha of linhas) {
-      if (linha.contact_id) ids.add(linha.contact_id);
+      if (!linha.contact_id) continue;
+      if (filtro.lost_reason && motivoCasaComFiltro(linha.lost_reason, filtro.lost_reason)) {
+        porMotivo.add(linha.contact_id);
+      }
+      const nota =
+        filtro.qualification === "none"
+          ? linha.qualification == null
+          : filtro.qualification !== undefined && linha.qualification === Number(filtro.qualification);
+      if (nota) porNota.add(linha.contact_id);
     }
     if (linhas.length < pagina) break;
   }
-  return [...ids];
+  if (filtro.lost_reason && filtro.qualification) {
+    return [...porMotivo].filter((id) => porNota.has(id));
+  }
+  return [...(filtro.lost_reason ? porMotivo : porNota)];
 }
 
 export async function listContactsHandler(
@@ -203,13 +214,8 @@ export async function listContactsHandler(
   }
   if (q.tag) query = query.contains("tags", [q.tag]);
   if (q.source) query = query.eq("source", q.source);
-  if (q.qualification) {
-    const ids = await contatosComQualificacao(
-      supabase,
-      ctx.organization_id,
-      q.qualification,
-      ctx.requestId,
-    );
+  if (q.lost_reason || q.qualification) {
+    const ids = await contatosDosNegocios(supabase, ctx.organization_id, ctx.requestId, q);
     if (ids.length === 0) return { contacts: [], cursor: null, has_more: false };
     query = query.in("id", ids);
   }
