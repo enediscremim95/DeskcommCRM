@@ -55,13 +55,57 @@ const board = {
 
 describe("useBoard agrupa a reconciliação depois do realtime", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mocks.onChange = null;
     mocks.get.mockResolvedValue({ data: board });
   });
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("reconcilia as páginas abertas com os novos cursores antes de publicar o refetch", async () => {
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const key = ["board", PIPELINE_ID];
+    const primeira = (cursor: string) => ({
+      ...board,
+      stage_pages: {
+        [STAGE_ID]: { total: 2, cursor, has_more: true, next_position_in_stage: 2_000 },
+      },
+    });
+    const segunda = (title: string) => ({
+      stage_id: STAGE_ID,
+      leads: [{ ...board.leads[0], id: "segundo", position_in_stage: 2_000, title }],
+      page: { total: 2, cursor: null, has_more: false, next_position_in_stage: null },
+    });
+    mocks.get
+      .mockResolvedValueOnce({ data: primeira("original") })
+      .mockResolvedValueOnce({ data: segunda("Antes") })
+      .mockResolvedValueOnce({ data: primeira("atualizado") });
+    let responder!: (value: { data: ReturnType<typeof segunda> }) => void;
+    mocks.get.mockImplementationOnce(() => new Promise((resolve) => { responder = resolve; }));
+
+    const { result, unmount } = renderHook(() => useBoard(PIPELINE_ID), { wrapper });
+    await waitFor(() => expect(result.current.data?.leads).toHaveLength(1));
+    await act(() => result.current.loadMoreStage(STAGE_ID));
+    expect(client.getQueryData<BoardData>(key)?.leads).toHaveLength(2);
+
+    const refetch = client.refetchQueries({ queryKey: key });
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(4));
+    expect(mocks.get.mock.calls[3]?.[0]).toContain("cursor=atualizado");
+    expect(client.getQueryData<BoardData>(key)?.leads[1]?.title).toBe("Antes");
+    await act(async () => {
+      responder({ data: segunda("Depois") });
+      await refetch;
+    });
+    expect(client.getQueryData<BoardData>(key)?.leads[1]?.title).toBe("Depois");
+    expect(client.getQueryData<BoardData>(key)?.stage_pages?.[STAGE_ID]?.has_more).toBe(false);
+
+    unmount();
+    client.clear();
   });
 
   it("aplica o lead imediatamente e faz um único refetch após uma rajada", async () => {

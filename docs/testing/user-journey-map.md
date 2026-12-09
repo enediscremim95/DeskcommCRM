@@ -121,6 +121,7 @@ fonte só (`lib/onboarding/passos.ts`) — eram três listas que discordavam. Ga
 | J4.1 | Pipeline default existe pra org nova | Kanban abre com 8 colunas |
 | J4.2 | Criar lead manual pelo dialog | card aparece na coluna certa |
 | J4.3 | Drag-and-drop entre colunas | posição persiste após reload |
+| J4.3a | Rolar colunas paginadas enquanto o quadro atualiza | O refetch relê a janela aberta antes de atualizar os cards. As barras do quadro e das etapas permanecem no lugar enquanto houver conteúdo suficiente. No celular, o gesto curto rola e a pressão prolongada inicia o arrasto. |
 | J4.4 | Ganhar lead (mover pra "Pago") | status won + `closed_at` |
 | J4.5 | Perder lead exige motivo | Sem motivo, a validação impede o fechamento. Os 15 motivos do modal devem salvar em qualquer funil da organização. Em 09/12, o gatilho legado recusava os rótulos quando ausentes da configuração do funil. A migration 0326 corrige a regra e `tests/unit/motivos-de-perda-do-banco.test.ts` verifica o catálogo no baseline. |
 | J4.6 | Filtro por owner | leads coerentes com filtro |

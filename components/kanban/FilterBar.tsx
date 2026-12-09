@@ -141,8 +141,8 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm">
-            {t("Negociações")}: {ownerLabel}
+          <Button variant="outline" size="sm" className="min-w-0 max-w-full">
+            <span className="truncate">{t("Negociações")}: {ownerLabel}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
@@ -186,8 +186,8 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm">
-            {t("Situação")}: {statusLabel}
+          <Button variant="outline" size="sm" className="min-w-0 max-w-full">
+            <span className="truncate">{t("Situação")}: {statusLabel}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
@@ -209,8 +209,8 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" disabled={tagOptions.length === 0}>
-            {tagLabel}
+          <Button variant="outline" size="sm" className="min-w-0 max-w-full" disabled={tagOptions.length === 0}>
+            <span className="truncate">{tagLabel}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
@@ -228,8 +228,8 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm">
-            {t("Motivo da perda")}: {motivoLabel}
+          <Button variant="outline" size="sm" className="min-w-0 max-w-full">
+            <span className="truncate">{t("Motivo da perda")}: {motivoLabel}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="max-h-80">
@@ -262,21 +262,21 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
         {t("Apenas atrasados")}
       </label>
 
-      <fieldset className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+      <fieldset className="flex w-full min-w-0 max-w-full flex-wrap items-end gap-2 sm:w-auto">
         <legend className="text-xs text-muted-foreground">{t("Período · America/Sao_Paulo")}</legend>
-        <label className="flex flex-col gap-1 text-xs">{t("Data")}
+        <label className="flex w-full min-w-0 flex-col gap-1 text-xs sm:w-auto">{t("Data")}
           <select aria-label={t("Data do período")} className="h-9 rounded-md border border-border bg-surface px-2 text-sm"
             value={filters.dateField ?? "created_at"}
             onChange={(e) => onChange({ ...filters, dateField: e.target.value as "created_at" | "last_activity_at" })}>
             <option value="created_at">{t("Criação")}</option><option value="last_activity_at">{t("Última atividade")}</option>
           </select>
         </label>
-        <label className="flex min-w-0 flex-col gap-1 text-xs">{t("De")}
-          <Input aria-label={t("Período de")} type="date" className="h-9 w-36" value={filters.dateFrom ?? ""}
+        <label className="flex min-w-36 flex-1 flex-col gap-1 text-xs sm:flex-none">{t("De")}
+          <Input aria-label={t("Período de")} type="date" className="h-9 min-w-0 px-2 text-sm sm:w-36" value={filters.dateFrom ?? ""}
             max={filters.dateUntil} onChange={(e) => onChange({ ...filters, dateFrom: e.target.value || undefined })} />
         </label>
-        <label className="flex min-w-0 flex-col gap-1 text-xs">{t("Até")}
-          <Input aria-label={t("Período até")} type="date" className="h-9 w-36" value={filters.dateUntil ?? ""}
+        <label className="flex min-w-36 flex-1 flex-col gap-1 text-xs sm:flex-none">{t("Até")}
+          <Input aria-label={t("Período até")} type="date" className="h-9 min-w-0 px-2 text-sm sm:w-36" value={filters.dateUntil ?? ""}
             min={filters.dateFrom} onChange={(e) => onChange({ ...filters, dateUntil: e.target.value || undefined })} />
         </label>
       </fieldset>
@@ -299,7 +299,7 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
         </Button>
       )}
 
-      {extra ? <div className="ml-auto flex flex-wrap items-center gap-2">{extra}</div> : null}
+      {extra ? <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">{extra}</div> : null}
     </div>
   );
 }

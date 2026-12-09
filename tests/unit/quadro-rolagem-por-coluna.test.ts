@@ -9,27 +9,24 @@ describe("rolagem vertical por coluna no quadro", () => {
     const board = readFileSync("components/kanban/KanbanBoard.tsx", "utf8");
     const card = readFileSync("components/kanban/KanbanCard.tsx", "utf8");
 
-    expect(route).toContain("flex min-h-[640px] flex-col gap-4 p-6 md:pb-0");
-    expect(page).toContain("min-h-[600px]");
-    expect(page).toContain("md:min-h-0");
-    expect(page).not.toContain("h-[calc(100dvh");
+    expect(route).toContain("flex min-w-0 flex-col p-2 sm:p-4 md:px-6 md:pt-6 md:pb-0");
     expect(page).toContain('<h1 className="sr-only">');
     expect(page).not.toContain("<header className=");
-    expect(page).toContain('<div className="shrink-0">\n        <FilterBar');
+    expect(page).toContain('<div className="min-w-0 shrink-0 space-y-2">\n        <FilterBar');
     expect(page).toMatch(
       /<Button onClick=\{\(\) => setNewOpen\(true\)\} disabled=\{!data\} size="sm">/,
     );
-    expect(filters).toContain('className="ml-auto flex flex-wrap items-center gap-2"');
+    expect(filters).toContain('className="ml-auto flex min-w-0 flex-wrap items-center gap-2"');
 
     expect(board).toContain("useAlturaAteORodape<HTMLDivElement>()");
     const dragScrollProps = board.match(/<DragScroll([\s\S]*?)>/)?.[1];
     expect(dragScrollProps).toContain("containerRef={quadroRef}");
     expect(dragScrollProps).toContain('eixo="x"');
-    expect(dragScrollProps).toContain('naoIniciaEm="[data-quadro-card]"');
+    expect(dragScrollProps).toContain('naoIniciaEm="[data-quadro-card], .quadro-rolagem-y"');
     expect(dragScrollProps).toContain("quadro-rolagem-x");
-    expect(dragScrollProps).toContain("min-h-[480px]");
+    expect(dragScrollProps).toContain("h-[65dvh]");
     expect(dragScrollProps).toContain("md:min-h-0");
-    expect(dragScrollProps).toContain("md:items-stretch");
+    expect(dragScrollProps).toContain("items-stretch");
     expect(dragScrollProps).toContain("overflow-x-auto overflow-y-hidden");
     expect(card).toContain("data-quadro-card");
   });
@@ -60,7 +57,7 @@ describe("rolagem vertical por coluna no quadro", () => {
         "flex-1",
         "quadro-rolagem-y",
         "overflow-y-auto",
-        "overscroll-contain",
+        "md:overscroll-y-contain",
         "[scrollbar-gutter:stable]",
       ]),
     );

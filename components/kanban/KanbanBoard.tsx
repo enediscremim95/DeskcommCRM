@@ -53,6 +53,7 @@ interface KanbanBoardProps {
    * passou e o cabeçalho tem de contar isso.
    */
   contagemDosVisiveis?: boolean;
+  filtroAtivoKey?: string;
 }
 
 function groupLeadsByStage(stages: Stage[], leads: Lead[]): Map<string, Lead[]> {
@@ -101,6 +102,7 @@ export function KanbanBoard({
   onSelectionChange,
   leadInicial,
   contagemDosVisiveis = false,
+  filtroAtivoKey,
 }: KanbanBoardProps) {
   const t = useT();
   const quadroNode = useRef<HTMLDivElement | null>(null);
@@ -191,28 +193,30 @@ export function KanbanBoard({
     return groupLeadsByStage(data.stages, data.leads);
   }, [data]);
 
-  // Com filtro, as primeiras colunas ficam vazias e a que tem card (PERDIDO,
-  // no fim) exige rolagem. Traz a primeira coluna com card para a borda
-  // esquerda do quadro — só nesse caso, para não mexer no quadro sem filtro.
-  const primeiraColunaComCard = useMemo(() => {
-    if (!contagemDosVisiveis || !data || !grouped) return null;
-    const primeira = data.stages[0];
-    if (!primeira || (grouped.get(primeira.id)?.length ?? 0) > 0) return null;
-    return data.stages.find((stage) => (grouped.get(stage.id)?.length ?? 0) > 0)?.id ?? null;
-  }, [contagemDosVisiveis, data, grouped]);
+  // Revela o primeiro resultado uma vez por escolha de filtro. Atualizações
+  // de dados podem mudar a primeira etapa com resultado durante a rolagem.
+  const filtroRevelado = useRef<string | undefined>(undefined);
+  const primeiraColunaComCard = contagemDosVisiveis
+    ? data?.stages.find((stage) => (grouped?.get(stage.id)?.length ?? 0) > 0)?.id
+    : undefined;
+  const chaveDaRevelacao = contagemDosVisiveis ? (filtroAtivoKey ?? "") : undefined;
 
   useEffect(() => {
+    if (chaveDaRevelacao === undefined) {
+      filtroRevelado.current = undefined;
+      return;
+    }
     const quadro = quadroNode.current;
-    if (!quadro || !primeiraColunaComCard) return;
-    const coluna = quadro.querySelector<HTMLElement>(
-      `[data-stage-id="${primeiraColunaComCard}"]`,
+    if (!quadro || !primeiraColunaComCard || filtroRevelado.current === chaveDaRevelacao) return;
+    const coluna = Array.from(quadro.children).find(
+      (elemento) => (elemento as HTMLElement).dataset.stageId === primeiraColunaComCard,
     );
     if (!coluna) return;
-    const quadroBox = quadro.getBoundingClientRect();
-    const colunaBox = coluna.getBoundingClientRect();
-    if (Math.abs(colunaBox.left - quadroBox.left) <= 24) return;
-    quadro.scrollLeft += colunaBox.left - quadroBox.left;
-  }, [primeiraColunaComCard]);
+    filtroRevelado.current = chaveDaRevelacao;
+    if (coluna === quadro.firstElementChild) return;
+    const inicio = quadro.getBoundingClientRect().left + quadro.clientLeft;
+    quadro.scrollLeft += coluna.getBoundingClientRect().left - inicio;
+  }, [chaveDaRevelacao, primeiraColunaComCard]);
 
   // Um conjunto por vez, e não um card por vez: o board recebe o resultado do
   // gesto já resolvido pela coluna (um card, um intervalo, a etapa inteira). A
@@ -283,7 +287,7 @@ export function KanbanBoard({
     return <BoardSkeleton />;
   }
 
-  if (isError) {
+  if (isError && !data) {
     return (
       <Card className="m-4 flex items-center justify-between gap-4 p-6 text-sm text-text-muted">
         <span>{t("Não foi possível carregar este funil agora. Tente novamente.")}</span>
@@ -317,8 +321,8 @@ export function KanbanBoard({
         <DragScroll
           containerRef={quadroRef}
           eixo="x"
-          naoIniciaEm="[data-quadro-card]"
-          className="quadro-rolagem-x flex min-h-[480px] flex-1 gap-3 overflow-x-auto overflow-y-hidden p-4 md:min-h-0 md:items-stretch"
+          naoIniciaEm="[data-quadro-card], .quadro-rolagem-y"
+          className="quadro-rolagem-x flex h-[65dvh] min-h-64 min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain p-1 sm:gap-3 sm:p-2 md:min-h-0"
         >
           {data.stages.map((stage) => {
             const leads = grouped.get(stage.id) ?? [];

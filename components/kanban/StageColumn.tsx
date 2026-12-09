@@ -108,7 +108,7 @@ export function StageColumn({
       ([entry]) => {
         if (entry?.isIntersecting) onLoadMore();
       },
-      { rootMargin: "240px 0px" },
+      { root: target.parentElement, rootMargin: "240px 0px" },
     );
     observer.observe(target);
     return () => observer.disconnect();
@@ -146,7 +146,7 @@ export function StageColumn({
   return (
     <div
       data-stage-id={stage.id}
-      className="flex max-h-full min-h-0 w-72 shrink-0 flex-col rounded-lg bg-surface-elevated/70"
+      className="flex max-h-full min-h-0 w-[min(18rem,85%)] shrink-0 sm:w-64 lg:w-72 flex-col rounded-lg bg-surface-elevated/70"
     >
       <div className="group/etapa shrink-0 px-2.5 pt-2.5 pb-2">
         <div className="flex items-center gap-1.5">
@@ -214,7 +214,7 @@ export function StageColumn({
             ref={provided.innerRef}
             {...provided.droppableProps}
             className={cn(
-              "quadro-rolagem-y flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-1.5 overflow-y-auto overscroll-contain px-1.5 pb-1.5 transition-colors",
+              "quadro-rolagem-y flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-1.5 overflow-y-auto md:overscroll-y-contain px-1.5 pb-1.5 transition-colors",
               snapshot.isDraggingOver && "bg-accent/5",
             )}
           >

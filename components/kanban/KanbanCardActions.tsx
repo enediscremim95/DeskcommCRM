@@ -81,7 +81,7 @@ export function KanbanCardActions({ lead, pipelineId, lostReasons }: KanbanCardA
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 data-[state=open]:opacity-100"
+            className="size-11 shrink-0 transition-opacity sm:size-7 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
             onClick={(e) => e.stopPropagation()}
             aria-label={t("Ações do lead")}
           >

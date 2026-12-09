@@ -3,13 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import { DragScroll } from "./drag-scroll";
 
-function mouse(type: string, x: number, y: number) {
+function mouse(type: string, x: number, y: number, buttons = type === "pointerup" ? 0 : 1) {
   const event = new MouseEvent(type, {
     bubbles: true,
     cancelable: true,
     clientX: x,
     clientY: y,
     button: 0,
+    buttons,
   });
   Object.defineProperty(event, "pointerType", { value: "mouse" });
   Object.defineProperty(event, "pointerId", { value: 1 });
@@ -39,6 +40,29 @@ describe("DragScroll", () => {
 
     expect(area.scrollLeft).toBe(280);
     expect(aoClicar).not.toHaveBeenCalled();
+  });
+
+  it("preserva a rolagem ao usar a barra nativa ou soltar o mouse fora da área", () => {
+    render(
+      <DragScroll eixo="x">
+        <div data-testid="linha">linha</div>
+      </DragScroll>,
+    );
+    const linha = screen.getByTestId("linha");
+    const area = linha.parentElement as HTMLDivElement;
+    Object.defineProperty(area, "clientWidth", { value: 400 });
+    Object.defineProperty(area, "clientHeight", { value: 200 });
+    area.setPointerCapture = vi.fn();
+
+    fireEvent(area, mouse("pointerdown", 150, 203));
+    area.scrollLeft = 150;
+    fireEvent(area, mouse("pointermove", 80, 203));
+    expect(area.scrollLeft).toBe(150);
+
+    fireEvent(linha, mouse("pointerdown", 150, 20));
+    fireEvent(area, mouse("pointermove", 80, 20, 0));
+    expect(area.scrollLeft).toBe(150);
+    expect(area.setPointerCapture).not.toHaveBeenCalled();
   });
 
   it("clique sem arrastar continua funcionando", () => {

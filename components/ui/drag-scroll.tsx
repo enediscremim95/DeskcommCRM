@@ -90,6 +90,12 @@ export function DragScroll({
         const alvo = event.target;
         if (!(alvo instanceof Element)) return;
         if (alvo.closest(INTERATIVO) || (naoIniciaEm && alvo.closest(naoIniciaEm))) return;
+        // A barra nativa pode entregar pointerdown sem o pointerup ao React.
+        if (alvo === el) {
+          const borda = el.getBoundingClientRect();
+          if (event.clientX >= borda.left + el.clientLeft + el.clientWidth ||
+              event.clientY >= borda.top + el.clientTop + el.clientHeight) return;
+        }
         const vertical = eixo === "xy" ? rolagemVertical(el) : null;
         arraste.current = {
           x: event.clientX,
@@ -105,6 +111,12 @@ export function DragScroll({
         const el = ref.current;
         const atual = arraste.current;
         if (!el || !atual) return;
+        if (!(event.buttons & 1)) {
+          arraste.current = null;
+          el.style.cursor = "";
+          el.style.userSelect = "";
+          return;
+        }
         const dx = event.clientX - atual.x;
         const dy = event.clientY - atual.y;
         if (!atual.moveu) {
