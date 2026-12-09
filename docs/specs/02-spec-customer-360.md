@@ -221,7 +221,7 @@ create table public.crm_pipelines (
   settings            jsonb not null default jsonb_build_object(
                         'fields',          '[]'::jsonb,        -- custom fields (§6)
                         'canonical_tags',  '[]'::jsonb,        -- whitelist opcional (§7 abaixo)
-                        'lost_reasons',    '[]'::jsonb,        -- override de lost_reasons (§8.3)
+                        'lost_reasons',    '[]'::jsonb,        -- motivos adicionais de perda (§8.3)
                         'identity_resolution', jsonb_build_object(
                           'fields_in_priority_order', jsonb_build_array('cpf','phone_e164','email')
                         )
@@ -249,7 +249,7 @@ create trigger trg_crm_pipelines_updated_at
 comment on column public.crm_pipelines.vocabulary is
   'Mapeia rótulos canônicos (lead/deal/won/lost/stage) p/ termos do nicho. UI consome via usePipelineVocabulary (§7.2).';
 comment on column public.crm_pipelines.settings is
-  'Schema declarativo: settings.fields[] = custom fields; settings.canonical_tags[] = whitelist opcional; settings.lost_reasons[] = override; settings.identity_resolution = config matching.';
+  'Schema declarativo: settings.fields[] = custom fields; settings.canonical_tags[] = whitelist opcional; settings.lost_reasons[] = motivos adicionais; settings.identity_resolution = config matching.';
 ```
 
 ### 2.3 Tabela `crm_stages`
@@ -791,37 +791,7 @@ create trigger trg_seed_default_pipeline_for_org
 
 ### 3.5 `fn_validate_lost_reason_required`
 
-Reforça a regra P-03 (já há check constraint, mas o trigger devolve mensagem amigável e pode validar contra whitelist canônica + `pipeline.settings.lost_reasons`).
-
-```sql
-create or replace function public.fn_validate_lost_reason_required()
-returns trigger language plpgsql as $$
-declare
-  v_canonical text[] := array['requested_by_customer','price','no_response','product_unavailable',
-                              'cancelled_by_store','cancelled_by_customer','payment_failed','other'];
-  v_pipeline_extra text[];
-begin
-  if new.status = 'lost' then
-    if new.lost_reason is null or length(new.lost_reason) = 0 then
-      raise exception 'lost_reason_required' using errcode = '22023';
-    end if;
-
-    select coalesce(
-      array(select jsonb_array_elements_text(settings->'lost_reasons')), '{}'::text[]
-    ) into v_pipeline_extra
-    from public.crm_pipelines where id = new.pipeline_id;
-
-    if not (new.lost_reason = any (v_canonical) or new.lost_reason = any (v_pipeline_extra)) then
-      raise exception 'lost_reason_invalid: %', new.lost_reason using errcode = '22023';
-    end if;
-  end if;
-  return new;
-end$$;
-
-create trigger trg_validate_lost_reason_required
-  before insert or update of status, lost_reason on public.crm_leads
-  for each row execute function public.fn_validate_lost_reason_required();
-```
+O gatilho exige motivo quando o negócio está perdido. Em um funil da mesma organização do lead, aceita o vocabulário da §8.3 ou uma string em `crm_pipelines.settings.lost_reasons`. A definição vigente está na migration [0326](../../supabase/migrations/20261209120000_0326_motivos_de_perda_do_modal.sql) e no baseline do self-host.
 
 ---
 
@@ -1381,18 +1351,9 @@ Transições não listadas (ex: `won → lost` direto) **só** via passar por `o
 
 ### 8.3 Lista canônica de `lost_reason`
 
-```
-requested_by_customer
-price
-no_response
-product_unavailable
-cancelled_by_store
-cancelled_by_customer
-payment_failed
-other
-```
+Os 15 rótulos de `MOTIVOS_DE_PERDA` em `lib/leads/motivo-da-perda.ts` são os valores que o modal envia e o banco grava. Por compatibilidade, o banco também aceita os códigos canônicos anteriores `requested_by_customer`, `price`, `no_response`, `product_unavailable`, `cancelled_by_store`, `cancelled_by_customer`, `payment_failed` e `other`.
 
-Extensão por pipeline via `pipelines.settings.lost_reasons[]` (array de strings adicionais). Validação em §3.5.
+Extensão por funil via `crm_pipelines.settings.lost_reasons[]` (strings adicionais, validadas na organização do lead). Validação em §3.5.
 `lost_reason_detail` guarda apenas a observação de leitura e nunca participa do agrupamento por motivo.
 
 ---
