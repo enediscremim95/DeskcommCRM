@@ -20,8 +20,8 @@ import type { Lead } from "@/lib/types/leads";
  */
 const BOARD_OPTS = { timeoutMs: 25_000, noRetryOnTimeout: true } as const;
 
-async function fetchBoard(pipelineId: string, dates: string): Promise<BoardData> {
-  const res = await apiClient.get<{ data: BoardData }>(`/api/v1/pipelines/${pipelineId}/board${dates ? `?${dates}` : ""}`, BOARD_OPTS);
+async function fetchBoard(pipelineId: string, dates: string, signal: AbortSignal): Promise<BoardData> {
+  const res = await apiClient.get<{ data: BoardData }>(`/api/v1/pipelines/${pipelineId}/board${dates ? `?${dates}` : ""}`, { ...BOARD_OPTS, signal });
   // apiClient unwraps { data, meta } envelope already in some helpers;
   // ours returns the parsed JSON literally. Handle both shapes safely.
   if (res && typeof res === "object" && "data" in res) {
@@ -35,18 +35,71 @@ async function fetchStagePage(
   stageId: string,
   cursor: string,
   dates: string,
+  signal?: AbortSignal,
 ): Promise<BoardStageChunk> {
   const query = new URLSearchParams(dates);
   query.set("stage_id", stageId);
   query.set("cursor", cursor);
   const res = await apiClient.get<{ data: BoardStageChunk }>(
     `/api/v1/pipelines/${pipelineId}/board?${query.toString()}`,
-    BOARD_OPTS,
+    { ...BOARD_OPTS, signal },
   );
   if (res && typeof res === "object" && "data" in res) {
     return (res as { data: BoardStageChunk }).data;
   }
   return res as unknown as BoardStageChunk;
+}
+
+function juntarPaginas(board: BoardData, chunks: BoardStageChunk[]): BoardData {
+  if (chunks.length === 0) return board;
+  const leads = new Map(board.leads.map((lead) => [lead.id, lead]));
+  const stagePages = { ...board.stage_pages };
+  for (const chunk of chunks) {
+    for (const lead of chunk.leads) leads.set(lead.id, lead);
+    stagePages[chunk.stage_id] = chunk.page;
+  }
+  return { ...board, leads: [...leads.values()], stage_pages: stagePages };
+}
+
+async function reconciliarBoard(
+  pipelineId: string,
+  dates: string,
+  anterior: BoardData | undefined,
+  signal: AbortSignal,
+): Promise<BoardData> {
+  const novo = await fetchBoard(pipelineId, dates, signal);
+  if (!anterior?.stage_pages) return novo;
+
+  const tamanhos = new Map<string, number>();
+  for (const lead of anterior.leads) {
+    tamanhos.set(lead.stage_id, (tamanhos.get(lead.stage_id) ?? 0) + 1);
+  }
+
+  // O cursor antigo não serve para reconciliar: um lead pode ter mudado de
+  // posição ou de etapa. Percorremos os novos cursores e publicamos de uma vez,
+  // para a coluna não encolher até a primeira página no meio da rolagem.
+  const idsPorEtapa = new Map<string, Set<string>>();
+  for (const lead of novo.leads) {
+    const ids = idsPorEtapa.get(lead.stage_id) ?? new Set<string>();
+    ids.add(lead.id);
+    idsPorEtapa.set(lead.stage_id, ids);
+  }
+  const paginas = await Promise.all(novo.stages.map(async ({ id }) => {
+    const alvo = tamanhos.get(id) ?? 0;
+    const ids = idsPorEtapa.get(id) ?? new Set<string>();
+    let page = novo.stage_pages?.[id];
+    const chunks: BoardStageChunk[] = [];
+    while (ids.size < alvo && page?.has_more && page.cursor) {
+      const cursor = page.cursor;
+      const chunk = await fetchStagePage(pipelineId, id, cursor, dates, signal);
+      chunks.push(chunk);
+      for (const lead of chunk.leads) ids.add(lead.id);
+      page = chunk.page;
+      if (page.cursor === cursor) break;
+    }
+    return chunks;
+  }));
+  return juntarPaginas(novo, paginas.flat());
 }
 
 /**
@@ -186,13 +239,21 @@ export function useBoard(pipelineId: string | null, filters: BoardDateFilter = {
   const [pulses, setPulses] = useState<Map<string, number>>(new Map());
   const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const refetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const loadingStages = useRef<Set<string>>(new Set());
+  const loadingStages = useRef(new Map<string, { dates: string; pipelineId: string; task: Promise<void> }>());
   const [loadingStageIds, setLoadingStageIds] = useState<Set<string>>(new Set());
   const [stageLoadErrors, setStageLoadErrors] = useState<Set<string>>(new Set());
 
   const query = useQuery({
     queryKey,
-    queryFn: () => fetchBoard(pipelineId as string, dates),
+    queryFn: async ({ signal }) => {
+      const pendentes = [...loadingStages.current.values()]
+        .filter((pagina) => pagina.pipelineId === pipelineId && pagina.dates === dates);
+      await Promise.allSettled(pendentes.map((pagina) => pagina.task));
+      signal.throwIfAborted();
+      return reconciliarBoard(
+        pipelineId as string, dates, qc.getQueryData<BoardData>(queryKey), signal,
+      );
+    },
     enabled: !!pipelineId,
     // Teto de espera: no máximo UMA repetição da rodada (o cliente HTTP já
     // repete 503 internamente). O padrão (2) somava 9 tentativas de até 8 s.
@@ -202,12 +263,13 @@ export function useBoard(pipelineId: string | null, filters: BoardDateFilter = {
 
   const loadMoreStage = useCallback(
     async (stageId: string) => {
-      if (!pipelineId || loadingStages.current.has(stageId)) return;
+      const chave = JSON.stringify([pipelineId, dates, stageId]);
+      if (!pipelineId || loadingStages.current.has(chave)) return;
+      if (qc.getQueryState(queryKey)?.fetchStatus !== "idle") return;
       const current = qc.getQueryData<BoardData>(queryKey);
       const page = current?.stage_pages?.[stageId];
       if (!page?.has_more || !page.cursor) return;
 
-      loadingStages.current.add(stageId);
       setLoadingStageIds((ids) => new Set(ids).add(stageId));
       setStageLoadErrors((ids) => {
         const next = new Set(ids);
@@ -215,25 +277,16 @@ export function useBoard(pipelineId: string | null, filters: BoardDateFilter = {
         return next;
       });
 
+      const task = fetchStagePage(pipelineId, stageId, page.cursor, dates).then((chunk) => {
+        qc.setQueryData<BoardData>(queryKey, (board) => board && juntarPaginas(board, [chunk]));
+      });
+      loadingStages.current.set(chave, { dates, pipelineId, task });
       try {
-        const chunk = await fetchStagePage(pipelineId, stageId, page.cursor, dates);
-        qc.setQueryData<BoardData>(queryKey, (board) => {
-          if (!board) return board;
-          const byId = new Map(board.leads.map((lead) => [lead.id, lead]));
-          for (const lead of chunk.leads) byId.set(lead.id, lead);
-          return {
-            ...board,
-            leads: [...byId.values()],
-            stage_pages: {
-              ...board.stage_pages,
-              [stageId]: chunk.page,
-            },
-          };
-        });
+        await task;
       } catch {
         setStageLoadErrors((ids) => new Set(ids).add(stageId));
       } finally {
-        loadingStages.current.delete(stageId);
+        loadingStages.current.delete(chave);
         setLoadingStageIds((ids) => {
           const next = new Set(ids);
           next.delete(stageId);

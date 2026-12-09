@@ -25,6 +25,7 @@ import {
   applyFilters,
   filtersFromParams,
   filtroDeClienteAtivo,
+  filtersToParams,
   hrefDosFiltros,
   parseBoardFilterPreference,
   preferenciaAplicavel,
@@ -116,7 +117,7 @@ export function PipelinePageClient({
 
   return (
     <div
-      className="flex min-h-[600px] flex-col gap-4 md:min-h-0"
+      className="flex min-w-0 flex-col gap-2 sm:gap-4"
       // OBSERVÁVEL de propósito, e é a razão de existir desta linha: "a
       // assinatura morreu" e "nada aconteceu" produzem o MESMO silêncio na
       // tela, e sem este valor nem o produto nem o teste conseguem separar as
@@ -163,7 +164,7 @@ export function PipelinePageClient({
           stages={data.stages}
         />
       )}
-      <div className="shrink-0">
+      <div className="min-w-0 shrink-0 space-y-2">
         <FilterBar
           filters={filters}
           onChange={setFilters}
@@ -181,18 +182,21 @@ export function PipelinePageClient({
             </>
           }
         />
+        {error && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm">
+            <span>{t("Não foi possível carregar este funil agora. Tente novamente.")}</span>
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+              {t("Tentar novamente")}
+            </Button>
+          </div>
+        )}
       </div>
-      {error ? (
-        <div className="flex items-center justify-between gap-4 rounded-md border border-destructive/30 bg-destructive/10 p-4 text-sm">
-          <span>{t("Não foi possível carregar este funil agora. Tente novamente.")}</span>
-          <Button variant="outline" size="sm" onClick={() => void refetch()}>
-            {t("Tentar novamente")}
-          </Button>
-        </div>
-      ) : isLoading || !data ? (
-        <div className="flex flex-1 animate-pulse items-center justify-center text-muted-foreground">
-          {t("Carregando…")}
-        </div>
+      {isLoading || !data ? (
+        !error && (
+          <div className="flex flex-1 animate-pulse items-center justify-center text-muted-foreground">
+            {t("Carregando…")}
+          </div>
+        )
       ) : (
         <KanbanBoard
           pipelineId={pipelineId}
@@ -208,6 +212,7 @@ export function PipelinePageClient({
           onSelectionChange={setSelectedIds}
           leadInicial={searchParams.get("lead")}
           contagemDosVisiveis={filtroDeClienteAtivo(filters)}
+          filtroAtivoKey={filtersToParams(filters)}
         />
       )}
       <BulkActionBar

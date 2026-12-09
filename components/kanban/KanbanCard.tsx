@@ -217,7 +217,7 @@ export function KanbanCard({
           // Tags saem do card (Lei A): ficam a um hover, sem ocupar altura.
           title={card.tags.length > 0 ? `Tags: ${card.tags.join(", ")}` : undefined}
           className={cn(
-            "group relative shrink-0 overflow-hidden rounded-lg border border-border bg-surface",
+            "group relative min-w-0 shrink-0 overflow-hidden rounded-lg border border-border bg-surface",
             "px-2.5 pt-1.5 pb-2 shadow-xs",
             "transition-[border-color,box-shadow,transform] duration-150 ease-out",
             "hover:border-border-strong hover:shadow-sm",
@@ -252,7 +252,7 @@ export function KanbanCard({
           />
 
           {/* ① dono · idade · ações — a linha discreta de cima, como no Kommo. */}
-          <div className="flex h-6 items-center gap-1.5">
+          <div className="flex min-h-11 items-center gap-1.5 sm:min-h-7">
             {/* A largura é SEMPRE reservada (`h-3.5 w-3.5` num wrapper que não
                 some), só a tinta é condicional: o card tem orçamento fixo de
                 altura e largura, e uma caixa que aparece no hover EMPURRANDO
@@ -278,7 +278,7 @@ export function KanbanCard({
                 "focus:opacity-100 focus-visible:outline-2 focus-visible:outline-accent",
                 isSelected || isSelecting
                   ? "opacity-100"
-                  : "opacity-0 group-hover:opacity-100",
+                  : "opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100",
               )}
             />
             <div className="min-w-0 flex-1">
@@ -332,7 +332,7 @@ export function KanbanCard({
           {/* ② título — o elemento ativável, em destaque. Duas linhas no máximo;
               sem altura fixa, porque a maioria dos títulos cabe em uma e a
               linha vazia era metade do espaço morto do card antigo. */}
-          <h3 className="line-clamp-2 text-[13px] font-semibold leading-[1.15rem] text-accent">
+          <h3 className="line-clamp-2 wrap-anywhere text-[13px] font-semibold leading-[1.15rem] text-accent">
             {/* O TÍTULO é o elemento ativável, não o card inteiro.
                 `role="group"` no card foi decisão da wave 2 (o dnd marca o
                 handle como button, e com o menu de ações dentro isso vira
@@ -385,7 +385,7 @@ export function KanbanCard({
           </div>
 
           {lead.status === "lost" && (
-            <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-text-muted">
+            <p className="mt-0.5 line-clamp-2 wrap-anywhere text-[11px] leading-4 text-text-muted">
               {motivoDaPerdaLegivel(lead.lost_reason, lead.lost_reason_detail ?? null, t) ??
                 t("Motivo não informado")}
             </p>
