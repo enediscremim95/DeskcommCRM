@@ -1236,7 +1236,7 @@ export async function rateLimitMiddleware(req: Request, orgId: string) {
 | `conversation_already_claimed` | 409 | Conversation já tem `assigned_to` quando outro usuário tenta claim atômico (AT-02) |
 | `pipeline_immutable_use_clone` | 422 | Tentativa de mover lead pra outro pipeline (P-01) |
 | `lost_reason_required` | 422 | Lead → status `lost` sem `lost_reason` (P-03) |
-| `lost_reason_invalid` | 422 | `lost_reason` fora da lista canônica (P-03) |
+| `lost_reason_invalid` | 422 | Motivo ausente do catálogo aceito e dos extras do funil, ou funil fora da organização do lead (P-03) |
 | `phone_must_be_e164` | 422 | Telefone fora do formato `+\d{8,15}` |
 | `merge_irreversible` | 405 | Tentativa de desfazer merge de contacts (Sub-PRD 02 §3.4) |
 | `internal_error` | 500 | Catch-all, sempre logado em Sentry |

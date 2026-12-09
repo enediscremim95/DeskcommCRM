@@ -280,7 +280,7 @@ owner: Rafael Melgaço
 - **Tipo**: Hard constraint
 - **Regra**: GIVEN lead transicionando pra `status='lost'`; WHEN `lost_reason` é null; THEN trigger reverte a transição e retorna erro 422 `lost_reason_required`.
 - **Enforcement**: DB trigger.
-- **Exceção**: Nenhuma. Lista canônica de reasons: `requested_by_customer`, `price`, `no_response`, `product_unavailable`, `cancelled_by_store`, `cancelled_by_customer`, `payment_failed`, `other`.
+- **Motivos válidos**: Os 15 rótulos do modal, os códigos canônicos legados e os motivos adicionais do funil da mesma organização do lead. Ver [Spec 02 §8.3](../specs/02-spec-customer-360.md#83-lista-canônica-de-lost_reason).
 
 ### P-04 — Reabertura é evento auditado
 - **Origem**: Sub-PRD 02 §3.8
