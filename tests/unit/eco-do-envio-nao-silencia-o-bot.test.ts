@@ -261,6 +261,23 @@ describe("eco do próprio envio — a IA não se cala por ter falado", () => {
     expect(conversa.bot_silenced_until).not.toBeNull();
   });
 
+  it.each([
+    ["api", false],
+    ["app", true],
+  ] as const)("fromMe com source=%s: aplica pausa=%s", async (source, pausaHumana) => {
+    const { admin, conversa, messages } = banco([]);
+
+    await dispatchWahaEvent(
+      admin as never,
+      SESSION as never,
+      envelope({ ...eco(TEXTO), source }),
+      "req-origem-wa",
+    );
+
+    expect(messages).toHaveLength(1);
+    expect(conversa.bot_silenced_until !== null).toBe(pausaHumana);
+  });
+
   it("CONTROLE 3: envio em voo com texto DIFERENTE não protege o eco", async () => {
     const { admin, conversa } = banco([emVoo({ body: "outra coisa completamente" })]);
 
