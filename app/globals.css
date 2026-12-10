@@ -810,6 +810,46 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* O quadro divide a viewport com as faixas reais do layout. A altura
+   mínima do quadro mantém as etapas utilizáveis em janelas ainda menores:
+   nesse caso o main pode rolar sem deslocar a faixa nem a navegação. */
+@layer utilities {
+  [data-marca-org]:has(.pipeline-quadro) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: clip;
+
+    > [role="alert"],
+    .crm-topbar,
+    .crm-mobile-dock {
+      flex-shrink: 0;
+    }
+
+    .crm-shell {
+      flex: 1;
+    }
+
+    .crm-shell,
+    .crm-shell-conteudo {
+      min-height: 0;
+    }
+
+    .crm-sidebar {
+      height: 100%;
+    }
+
+    .app-main {
+      padding-bottom: 0;
+    }
+
+    .crm-mobile-dock {
+      position: static;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+  }
+}
+
 /* O quadro usa rolagem em dois eixos independentes: a faixa das etapas rola
    na horizontal e cada etapa rola os próprios cards. As classes dedicadas
    mantêm as barras finas e visíveis sem engrossar as barras do restante do

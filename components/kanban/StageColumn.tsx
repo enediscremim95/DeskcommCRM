@@ -208,13 +208,14 @@ export function StageColumn({
         <div aria-hidden className="mt-2 h-[3px] rounded-full" style={linhaDaEtapa} />
       </div>
 
+      {/* Contém o rótulo sr-only do fim da lista dentro da área rolável. */}
       <Droppable droppableId={stage.id} type="LEAD">
         {(provided, snapshot) => (
           <div
             ref={provided.innerRef}
             {...provided.droppableProps}
             className={cn(
-              "quadro-rolagem-y flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-1.5 overflow-y-auto md:overscroll-y-contain px-1.5 pb-1.5 transition-colors",
+              "quadro-rolagem-y relative flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-1.5 overflow-y-auto md:overscroll-y-contain px-1.5 pb-1.5 transition-colors",
               snapshot.isDraggingOver && "bg-accent/5",
             )}
           >
