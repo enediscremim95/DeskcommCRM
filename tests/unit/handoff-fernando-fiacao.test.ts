@@ -96,12 +96,12 @@ describe("fiação — resposta manual pelo WhatsApp silencia o bot temporariame
    * refactor que desaninhasse as duas manteria os dois símbolos no arquivo e
    * passaria pela asserção de presença acima.
    */
-  it("a pausa acontece DENTRO da guarda de eco, nunca ao lado dela", () => {
+  it("a pausa exige origem humana e passa pela guarda de eco", () => {
     const i = FONTE_INGEST.indexOf("async function handleOutboundFromUserPhone(");
     const j = FONTE_INGEST.indexOf("async function handleAck(", i);
     const corpo = FONTE_INGEST.slice(i, j);
     expect(corpo).toMatch(
-      /if \(!\(await ehEcoDeEnvioNosso\([^)]*\)\)\) \{[\s\S]{0,300}?pausarIaPorAtendimentoManual\(/,
+      /if \(p\.source !== "api" && !\(await ehEcoDeEnvioNosso\([^)]*\)\)\) \{[\s\S]{0,300}?pausarIaPorAtendimentoManual\(/,
     );
   });
 });

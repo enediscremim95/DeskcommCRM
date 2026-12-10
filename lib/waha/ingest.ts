@@ -1007,7 +1007,9 @@ async function handleOutboundFromUserPhone(
   //   silenciar o bot -> ESTRITO    (na dúvida NÃO cala; calar a IA por engano é
   //                                  pior que não calar)
   // Quem reaproveitar esta condição para pular o INSERT reabre o #108.
-  if (!(await ehEcoDeEnvioNosso(admin, session.organization_id, conversationId, p))) {
+  // O WAHA marca os envios via API, inclusive os do n8n, no evento message.any.
+  // A mensagem continua no histórico. Somente a intervenção humana causa a pausa.
+  if (p.source !== "api" && !(await ehEcoDeEnvioNosso(admin, session.organization_id, conversationId, p))) {
     await pausarIaPorAtendimentoManual(admin, {
       organizationId: session.organization_id,
       conversationId,
