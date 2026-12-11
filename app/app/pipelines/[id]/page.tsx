@@ -27,13 +27,11 @@ export default async function PipelinePage({
     .maybeSingle();
   if (!pipeline) notFound();
   return (
-    <div className="flex min-w-0 flex-col p-2 sm:p-4 md:px-6 md:pt-6 md:pb-0">
+    <div className="pipeline-quadro flex min-h-0 min-w-0 flex-1 flex-col p-2 sm:p-4 md:px-6 md:pt-6 md:pb-0">
       {/* Sem "voltar para Funis": o quadro é destino de uso diário, alcançado
           pelo menu, não uma subtela das configurações. O link levava para a
           tela de configurar etapas, que não é de onde a pessoa veio. */}
-      <div className="min-h-0 flex-1">
-        <PipelinePageClient key={id} pipelineId={id} initialName={pipeline.name} />
-      </div>
+      <PipelinePageClient key={id} pipelineId={id} initialName={pipeline.name} />
     </div>
   );
 }

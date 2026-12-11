@@ -25,7 +25,7 @@ export function AppShell({
   useCrmAlerts();
   useNotifyOpenFromServiceWorker();
   return (
-    <div className="flex min-h-screen w-full bg-background">
+    <div className="crm-shell flex min-h-screen w-full bg-background">
       <a
         href="#conteudo-principal"
         className="fixed top-2 left-2 z-50 -translate-y-16 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-md transition-transform focus:translate-y-0"
@@ -57,7 +57,7 @@ export function AppShell({
         SEGUNDA medida da mesma coisa — a que discordava e deixava a barra por
         cima da lista.
       */}
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
+      <div className="crm-shell-conteudo flex min-h-screen min-w-0 flex-1 flex-col">
         <TopBar showUpdateNotice={showSidebarUpdateNotice} />
         <main
           id="conteudo-principal"

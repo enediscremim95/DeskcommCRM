@@ -86,3 +86,20 @@ test("período filtra no servidor e persiste ao recarregar", async ({ page }) =>
   await page.getByLabel("Período de", { exact: true }).fill("");
   await expect(unowned).toBeVisible();
 });
+
+test("o quadro preenche o espaço disponível em janela baixa e no celular", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 550 });
+  await login(page, creds.users.manager!.email);
+  const quadro = page.locator(".quadro-rolagem-x");
+  await expect(quadro).toBeVisible();
+
+  for (const viewport of [{ width: 1024, height: 550 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(() => quadro.evaluate((elemento) => {
+      const atalhos = document.querySelector(".crm-mobile-dock")?.getBoundingClientRect();
+      const limite = atalhos?.height ? atalhos.top : window.innerHeight;
+      const borda = elemento.getBoundingClientRect().bottom;
+      return Math.abs(limite - borda);
+    })).toBeLessThanOrEqual(24);
+  }
+});

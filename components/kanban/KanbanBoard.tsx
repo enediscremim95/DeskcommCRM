@@ -13,7 +13,6 @@ import { useMoveCard } from "@/hooks/kanban/useMoveCard";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useAtRiskLeads } from "@/hooks/leads/useAtRiskLeads";
 import { useReactivations } from "@/hooks/leads/useReactivations";
-import { useAlturaAteORodape } from "@/hooks/ui/useAlturaAteORodape";
 import { totalDaColunaFiltrada } from "@/lib/kanban/filters";
 import { positionForPaginatedDrop } from "@/lib/kanban/paginated-move";
 import type { Lead } from "@/lib/types/leads";
@@ -106,14 +105,9 @@ export function KanbanBoard({
 }: KanbanBoardProps) {
   const t = useT();
   const quadroNode = useRef<HTMLDivElement | null>(null);
-  const medirAltura = useAlturaAteORodape<HTMLDivElement>();
-  const quadroRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      quadroNode.current = node;
-      medirAltura(node);
-    },
-    [medirAltura],
-  );
+  const quadroRef = useCallback((node: HTMLDivElement | null) => {
+    quadroNode.current = node;
+  }, []);
   const podeMover = usePermission("pipeline.move_card");
   const router = useRouter();
   const useExternal = stagesProp !== undefined && leadsProp !== undefined;
@@ -322,7 +316,7 @@ export function KanbanBoard({
           containerRef={quadroRef}
           eixo="x"
           naoIniciaEm="[data-quadro-card], .quadro-rolagem-y"
-          className="quadro-rolagem-x flex h-[65dvh] min-h-64 min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain p-1 sm:gap-3 sm:p-2 md:min-h-0"
+          className="quadro-rolagem-x flex min-h-36 min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain p-1 sm:gap-3 sm:p-2"
         >
           {data.stages.map((stage) => {
             const leads = grouped.get(stage.id) ?? [];

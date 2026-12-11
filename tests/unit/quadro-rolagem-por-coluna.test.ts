@@ -9,7 +9,8 @@ describe("rolagem vertical por coluna no quadro", () => {
     const board = readFileSync("components/kanban/KanbanBoard.tsx", "utf8");
     const card = readFileSync("components/kanban/KanbanCard.tsx", "utf8");
 
-    expect(route).toContain("flex min-w-0 flex-col p-2 sm:p-4 md:px-6 md:pt-6 md:pb-0");
+    expect(route).toContain("pipeline-quadro flex min-h-0 min-w-0 flex-1 flex-col");
+    expect(page).toContain("flex min-h-0 min-w-0 flex-1 flex-col");
     expect(page).toContain('<h1 className="sr-only">');
     expect(page).not.toContain("<header className=");
     expect(page).toContain('<div className="min-w-0 shrink-0 space-y-2">\n        <FilterBar');
@@ -18,14 +19,13 @@ describe("rolagem vertical por coluna no quadro", () => {
     );
     expect(filters).toContain('className="ml-auto flex min-w-0 flex-wrap items-center gap-2"');
 
-    expect(board).toContain("useAlturaAteORodape<HTMLDivElement>()");
     const dragScrollProps = board.match(/<DragScroll([\s\S]*?)>/)?.[1];
     expect(dragScrollProps).toContain("containerRef={quadroRef}");
     expect(dragScrollProps).toContain('eixo="x"');
     expect(dragScrollProps).toContain('naoIniciaEm="[data-quadro-card], .quadro-rolagem-y"');
     expect(dragScrollProps).toContain("quadro-rolagem-x");
-    expect(dragScrollProps).toContain("h-[65dvh]");
-    expect(dragScrollProps).toContain("md:min-h-0");
+    expect(dragScrollProps).toContain("flex-1");
+    expect(dragScrollProps).not.toContain("dvh");
     expect(dragScrollProps).toContain("items-stretch");
     expect(dragScrollProps).toContain("overflow-x-auto overflow-y-hidden");
     expect(card).toContain("data-quadro-card");
@@ -53,6 +53,7 @@ describe("rolagem vertical por coluna no quadro", () => {
     )?.[1];
     expect(droppableClasses?.split(" ")).toEqual(
       expect.arrayContaining([
+        "relative",
         "min-h-0",
         "flex-1",
         "quadro-rolagem-y",
