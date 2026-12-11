@@ -82,7 +82,7 @@ describe("crm_find_free_slots", () => {
   // anterior e acusaram o código de estar errado.
   beforeEach(() => vi.clearAllMocks());
 
-  it("o caminho PADRÃO é relativo — o modelo não sabe que dia é hoje", async () => {
+  it("só dias_a_frente mantém o caminho relativo — o modelo não sabe que dia é hoje", async () => {
     // A lição está medida em `lib/mcp/tools/retencao.ts`: num turno real o modelo
     // mandou a data do TREINO dele quando pedimos um instante absoluto. Por isso
     // `dias_a_frente` existe e é o caminho que a `description` manda usar.
@@ -111,7 +111,7 @@ describe("crm_find_free_slots", () => {
     expect(vi.mocked(horariosLivresDaOrg).mock.calls[0]![2].eventTypeSlug).toBe("consulta-inicial");
   });
 
-  it("um dia civil inclui a noite em Manaus, sem pedir que o modelo calcule UTC", async () => {
+  it("só dia mantém um único dia civil e inclui a noite em Manaus", async () => {
     respondeCom({
       ...SUCESSO,
       fusoDaRegra: "America/Manaus",
@@ -140,14 +140,52 @@ describe("crm_find_free_slots", () => {
     expect(params.ate.toISOString()).toBe("2026-09-14T14:00:00.000Z");
   });
 
-  it("não aceita dia específico e período relativo juntos", async () => {
+  it("dia com dias_a_frente traz vários dias locais a partir do dia informado", async () => {
+    respondeCom({
+      ...SUCESSO,
+      fusoDaRegra: "America/Sao_Paulo",
+      slots: [
+        // Ainda é dia 12 no fuso da agenda, embora já seja dia 13 em UTC.
+        {
+          inicio: new Date("2026-09-13T02:00:00.000Z"),
+          fim: new Date("2026-09-13T02:30:00.000Z"),
+        },
+        {
+          inicio: new Date("2026-09-13T12:00:00.000Z"),
+          fim: new Date("2026-09-13T12:30:00.000Z"),
+        },
+        {
+          inicio: new Date("2026-09-14T12:00:00.000Z"),
+          fim: new Date("2026-09-14T12:30:00.000Z"),
+        },
+        // Meia-noite do dia 15 no fuso da agenda, fora dos dois dias pedidos.
+        {
+          inicio: new Date("2026-09-15T03:00:00.000Z"),
+          fim: new Date("2026-09-15T03:30:00.000Z"),
+        },
+      ],
+    });
+
     const r = (await crmFindFreeSlots.handler(
-      { event_type_slug: "c", dia: "2026-09-13", dias_a_frente: 7 },
+      { event_type_slug: "c", dia: "2026-09-13", dias_a_frente: 2 },
       ctx,
-    )) as { motivo: string; mensagem: string };
-    expect(r.motivo).toBe("periodo_ambiguo");
-    expect(r.mensagem).toMatch(/não os dois/);
-    expect(horariosLivresDaOrg).not.toHaveBeenCalled();
+    )) as { horarios: { inicio: string }[]; total_de_horarios: number };
+
+    expect(r.horarios.map((h) => h.inicio)).toEqual([
+      "2026-09-13T12:00:00.000Z",
+      "2026-09-14T12:00:00.000Z",
+    ]);
+    expect(r.total_de_horarios).toBe(2);
+
+    const params = vi.mocked(horariosLivresDaOrg).mock.calls[0]![2];
+    expect(params.de.toISOString()).toBe("2026-09-12T10:00:00.000Z");
+    expect(params.ate.toISOString()).toBe("2026-09-15T14:00:00.000Z");
+  });
+
+  it("explica ao modelo que dia com dias_a_frente forma um intervalo", () => {
+    expect(crmFindFreeSlots.description).toContain(
+      "os dois juntos significam a partir deste dia, por N dias",
+    );
   });
 
   it("⚠️ a recusa que sai é a do CLIENTE, nunca a do OPERADOR", async () => {
