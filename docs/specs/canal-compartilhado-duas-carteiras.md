@@ -22,6 +22,8 @@ Identificar a sessão que será mantida pelo ID completo. Conferir o vínculo da
 
 Homologar o formulário real de cada marca, a triagem no navegador pelo perfil do corretor, a fila de importação e a reconexão com transporte de teste. Conferir a associação entre telefone e LID nos registros legados antes de atribuir uma conversa sem telefone confirmado. O código da branch não configura a operação nem altera o pareamento existente.
 
+Para uma ponte JSON que entrega nome ou código em `imovel`, cadastrar os valores exatos em `project:`. Quando a própria fonte identifica a marca, cadastrar `form:<ID da fonte>` para os formulários gerais. Para uma página que envia `produto` por formulário codificado, cadastrar `form-product:<ID da fonte>:<produto normalizado>`. O mesmo texto enviado por outra fonte não herda esse vínculo. Cadastrar apenas evidências que apontem para uma única carteira.
+
 ## Preservação das duplicatas anteriores
 
 1. Em modo de leitura, agrupar as duas carteiras pelo telefone normalizado, conferir identidades e separar coincidências duvidosas. Inventariar os identificadores das fichas, conversas, mensagens, anexos, negócios, consentimentos e responsáveis.

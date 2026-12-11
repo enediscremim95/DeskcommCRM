@@ -26,6 +26,9 @@ export async function routeSharedForm(
     .map((key) => projectEvidence(payload[key]))
     .filter((v): v is string => !!v)
     .map((v) => "project:" + v);
+  // O produto de um formulário público só identifica a marca junto com a fonte que o recebeu.
+  const product = projectEvidence(payload.produto);
+  if (product) refs.push("form-product:" + source.id + ":" + product);
   if (typeof payload.pagina === "string" && payload.pagina.length <= 500) {
     try {
       const page = new URL(

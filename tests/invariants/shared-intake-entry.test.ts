@@ -93,3 +93,57 @@ it("o roteador real consulta o cadastro de empreendimentos e preserva a carteira
     ),
   ).toBe("1");
 });
+
+it("reconhece produto no formulário codificado somente junto à sua fonte e aceita o código em imovel no JSON", async () => {
+  const product = "Residencial de Teste";
+  const code = "LAB-1007";
+  await pool.query("insert into shared_inbox.sources values($1,$2,$3),($1,$4,$5)", [
+    pair,
+    "form-product:" + sourceTwo + ":" + projectEvidence(product),
+    brandTwo,
+    "project:" + projectEvidence(code),
+    brandOne,
+  ]);
+  const a = { id: sourceOne, organization_id: brandOne, field_map: {} } as WebhookSourceSnapshot;
+  const b = { ...a, id: sourceTwo, organization_id: brandTwo };
+  const submit = (source: WebhookSourceSnapshot, phone: string, id: string) => {
+    const encoded = new URLSearchParams({
+      telefone: phone,
+      produto: product,
+      assunto: "Interesse",
+      pagina: "site.example/imovel",
+      external_id: id,
+    });
+    return routeSharedForm(
+      source,
+      Object.fromEntries(encoded),
+      encoded.toString(),
+      "application/x-www-form-urlencoded",
+    );
+  };
+  expect((await submit(b, "+12025550181", "one"))?.organization_id).toBe(brandTwo);
+  expect(await submit(a, "+12025550182", "two")).toBeNull();
+  const payload = { telefone: "+12025550183", imovel: code, external_id: "three" };
+  expect(
+    (await routeSharedForm(a, payload, JSON.stringify(payload), "application/json"))
+      ?.organization_id,
+  ).toBe(brandOne);
+  expect((await submit(b, payload.telefone, "four"))?.organization_id).toBe(brandOne);
+  await pool.query("insert into shared_inbox.sources values($1,$2,$3)", [
+    pair,
+    "form:" + sourceOne,
+    brandOne,
+  ]);
+  try {
+    const general = { telefone: "+12025550184", imovel: "", external_id: "five" };
+    expect(
+      (await routeSharedForm(a, general, JSON.stringify(general), "application/json"))
+        ?.organization_id,
+    ).toBe(brandOne);
+  } finally {
+    await pool.query("delete from shared_inbox.sources where pair_id=$1 and source_key=$2", [
+      pair,
+      "form:" + sourceOne,
+    ]);
+  }
+});
