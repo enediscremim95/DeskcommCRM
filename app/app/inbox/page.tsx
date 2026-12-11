@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { loadAuthUser, resolveActiveOrg } from "@/lib/auth/server";
 import { InboxLayout } from "@/components/inbox/InboxLayout";
+import { SharedTriage } from "@/components/inbox/SharedTriage";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function InboxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ id?: string; conversation?: string; message?: string }>;
+  searchParams: Promise<{ id?: string; conversation?: string; message?: string; triagem?:string }>;
 }) {
   const user = await loadAuthUser();
   if (!user) redirect("/login");
@@ -34,7 +35,8 @@ export default async function InboxPage({
       </div>
     );
   }
-  const { id, conversation, message } = await searchParams;
+  const { id, conversation, message, triagem } = await searchParams;
+  if (triagem === "1" && !user.support) return <SharedTriage org={activeOrg.orgId} user={user.id}/>;
   // Decisão do dono (19/09/2026): o Inbox saiu do menu e deixa de ser a tela
   // inicial. Todo pouso que caía aqui (login, troca de organização, fim do
   // onboarding, fim do acompanhamento) vai para o quadro dos Funis. O Inbox

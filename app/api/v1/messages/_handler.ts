@@ -1,4 +1,5 @@
 import { samePhone } from "@/lib/channels/phone-variants";
+import { resolveSharedInboxReply } from "@/lib/channels/shared-inbox";
 import { assertAgentOperationSupabase } from "@/lib/ai/agents/operation";
 import {
   assertApprovedReplySupabase,
@@ -419,6 +420,10 @@ export async function sendMessageHandler(
     channel_sessions: (ChannelSessionRef & { status: string; archived_at?: string | null }) | null;
   };
   const c = conv as unknown as Joined;
+  if (c.organization_id !== ctx.organization_id) {
+    throw new ApiError(404, "not_found", undefined, ctx.requestId);
+  }
+  c.channel_sessions = await resolveSharedInboxReply(ctx.organization_id, c.id, c.channel_sessions, ctx.requestId);
 
   if (c.contacts?.is_blocked) {
     throw new ApiError(

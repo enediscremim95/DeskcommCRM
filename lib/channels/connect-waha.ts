@@ -9,6 +9,7 @@ import {
   type ConnectionOrigin,
 } from "./connection-failure-audit";
 import { hasManagedConnector } from "./managed-qr";
+import { isSharedInboxOrganization, sharedPhysicalChannel } from "./shared-inbox";
 
 const channelSchema = z.object({
   id: z.string().uuid(), organization_id: z.string().uuid(), waha_session_name: z.string(),
@@ -61,6 +62,8 @@ async function connectWahaChannelAttempt(authDb: SupabaseClient, serviceDb: Supa
   // A organização que entrega este número por um conector externo não pode
   // abrir uma segunda sessão automatizada. A guarda vive no seam e portanto
   // cobre Conexões e onboarding, além da trava equivalente no banco.
+  const physical = isSharedInboxOrganization(input.organizationId) ? await sharedPhysicalChannel(input.organizationId) : null;
+  if (physical && physical.organization_id !== input.organizationId) throw new ChannelConnectionError("channel_connector_conflict",409);
   if (await hasManagedConnector(serviceDb, input.organizationId)) {
     throw new ChannelConnectionError("channel_connector_conflict", 409);
   }
@@ -88,6 +91,9 @@ async function connectWahaChannelAttempt(authDb: SupabaseClient, serviceDb: Supa
     return result.data;
   }
   try {
+    if (physical && (channel.id !== physical.id || channel.waha_session_name !== physical.waha_session_name)) {
+      throw new ChannelConnectionError("channel_connector_conflict",409);
+    }
     if (input.restart) await waha.stopSession(channel.waha_session_name);
     const creation = await waha.createSession(channel.waha_session_name);
     created = creation.created;

@@ -135,6 +135,7 @@ export interface EncontrarOuCriarContatoPorTelefoneInput {
   email?: string | null;
   source: string;
   sourceMetadata?: Record<string, unknown>;
+  matchPhoneOnly?: boolean;
   consent?: unknown;
 }
 
@@ -158,7 +159,7 @@ export async function encontrarOuCriarContatoPorTelefone(
   const existente = input.phone ? await encontrarContatoPorTelefoneComNome(admin, input.organizationId, input.phone) : null;
   if (existente) return { contato: existente, criado: false };
 
-  if (input.email?.trim()) {
+  if (!input.matchPhoneOnly && input.email?.trim()) {
     const { data: byEmail, error: emailError } = await admin.from("contacts").select("id, phone_number, name")
       .eq("organization_id", input.organizationId).eq("email_normalized", input.email.trim().toLowerCase())
       .is("is_merged_into", null).eq("is_anonymized", false).maybeSingle();
@@ -193,7 +194,7 @@ export async function encontrarOuCriarContatoPorTelefone(
   const vencedorPorTelefone = input.phone ? await encontrarContatoPorTelefoneComNome(admin, input.organizationId, input.phone) : null;
   if (vencedorPorTelefone) return { contato: vencedorPorTelefone, criado: false };
 
-  if (input.email) {
+  if (!input.matchPhoneOnly && input.email) {
     const { data: vencedorPorEmail } = await admin
       .from("contacts")
       .select("id, phone_number, name")

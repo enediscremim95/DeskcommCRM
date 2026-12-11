@@ -1,4 +1,6 @@
 import { notFound, redirect } from "next/navigation";
+import Link from "next/link";
+import { isSharedInboxOrganization } from "@/lib/channels/shared-inbox";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { PipelinePageClient } from "./_client";
@@ -31,6 +33,9 @@ export default async function PipelinePage({
       {/* Sem "voltar para Funis": o quadro é destino de uso diário, alcançado
           pelo menu, não uma subtela das configurações. O link levava para a
           tela de configurar etapas, que não é de onde a pessoa veio. */}
+      {isSharedInboxOrganization(activeOrg.orgId) && !user.support && activeOrg.role !== "viewer" && (
+        <Link href="/app/inbox?triagem=1" className="self-end text-sm underline">Triagem do canal compartilhado</Link>
+      )}
       <PipelinePageClient key={id} pipelineId={id} initialName={pipeline.name} />
     </div>
   );

@@ -23,6 +23,9 @@ import {
 } from "@/lib/waha/ingest";
 import { resolveWahaChatId } from "@/lib/waha/send";
 
+import { isSharedInboxOrganization, sharedPhysicalChannel, resolveSharedInboxReply } from "@/lib/channels/shared-inbox";
+import { prepareSharedIntake } from "@/lib/channels/shared-intake";
+
 type Admin = ReturnType<typeof createAdminClient>;
 type JsonObject = Record<string, unknown>;
 
@@ -300,6 +303,8 @@ export async function executarRodadaHistorico(input: {
       waha_session_name: raw.waha_session_name!,
       metadata: objeto(raw.metadata),
     };
+    const shared = isSharedInboxOrganization(sessao.organization_id);
+    if (shared && (await sharedPhysicalChannel(sessao.organization_id)).id !== sessao.id) continue;
     if (sessao.metadata.historico_importado_em) continue;
     try {
       const cursor = Number.isInteger(sessao.metadata.historico_cursor)
@@ -316,8 +321,22 @@ export async function executarRodadaHistorico(input: {
       for (const chat of chats.data) {
         chatsProcessados++;
         try {
-          let contato = await contatoDoChat(admin, sessao.organization_id, chat.id);
+          let destino = sessao;
           let mensagens: WahaHistoryResult<WahaPayload[]> | null = null;
+          if (shared) {
+            const peer = parseChatId(chat.id);
+            if (peer.kind === "group") continue;
+            let phone = peer.phone;
+            if (!phone && peer.kind === "lid") {
+              mensagens = await mensagensDoChat(client,sessao,chat.id,0);
+              if (mensagens.status === "ok") phone = mensagens.data.map(telefoneAlternativoDe).find(Boolean) ?? null;
+            }
+            const target = await prepareSharedIntake({organizationId:sessao.organization_id,sourceId:sessao.id,
+              kind:"import",eventId:chat.id,phone,evidence:null,payload:{chatId:chat.id}});
+            if (!target.org_id || !target.local_channel_id) continue;
+            destino = {...sessao,id:target.local_channel_id,organization_id:target.org_id};
+          }
+          let contato = await contatoDoChat(admin, destino.organization_id, chat.id);
           if (!contato && parseChatId(chat.id).kind === "lid") {
             mensagens = await mensagensDoChat(client, sessao, chat.id, 0);
             if (mensagens.status === "ok") {
@@ -325,7 +344,7 @@ export async function executarRodadaHistorico(input: {
               if (telefone) {
                 contato = await encontrarContatoPorTelefone(
                   admin as unknown as SupabaseClient,
-                  sessao.organization_id,
+                  destino.organization_id,
                   telefone,
                 );
               }
@@ -340,15 +359,15 @@ export async function executarRodadaHistorico(input: {
           }).length;
           const resultado = await importarPayloadsSilenciosamente({
             admin,
-            sessao,
+            sessao: destino,
             contato,
             payloads: mensagens.data,
             desde,
             registrarOffset: offsetAprofundamento,
           });
           mensagensInseridas += resultado.inseridas;
-          efeitosPorOrganizacao[sessao.organization_id] =
-            (efeitosPorOrganizacao[sessao.organization_id] ?? 0) + resultado.inseridas;
+          efeitosPorOrganizacao[destino.organization_id] =
+            (efeitosPorOrganizacao[destino.organization_id] ?? 0) + resultado.inseridas;
         } catch (err) {
           if (codigoHttpDoHistorico(err)) throw err;
           logger.warn("historico.canal: chat ignorado apos falha", {
@@ -403,6 +422,14 @@ export async function aprofundarHistorico(input: {
     status: string;
     metadata: unknown;
   } | null;
+  if (canal?.provider === "waha" && canal.waha_session_name && isSharedInboxOrganization(input.organizationId)) {
+    const physical = await resolveSharedInboxReply(input.organizationId, input.conversationId, {
+      provider:"waha",waha_session_name:canal.waha_session_name,status:canal.status,
+    },input.conversationId);
+    if (!physical || physical.provider !== "waha") return {status:"indisponivel",inseridas:0};
+    canal.waha_session_name = physical.waha_session_name;
+    canal.status = physical.status;
+  }
   if (!contato || !canal || canal.provider !== "waha" || canal.status !== "WORKING" || !canal.waha_session_name) {
     return { status: "indisponivel", inseridas: 0 };
   }

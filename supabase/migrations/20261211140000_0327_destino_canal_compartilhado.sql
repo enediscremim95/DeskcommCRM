@@ -13,6 +13,7 @@ create table if not exists shared_inbox.members (
   slot smallint not null check (slot in (1, 2)),
   organization_id uuid not null unique,
   channel_id uuid not null unique,
+  form_destination_id uuid references public.webhook_sources(id),
   primary key (pair_id, slot),
   unique (pair_id, organization_id),
   foreign key (organization_id, channel_id)
@@ -35,6 +36,7 @@ create table if not exists shared_inbox.assignments (
   organization_id uuid,
   reason text not null check (reason in ('unknown','conflict','history','source','operator')),
   decided_by uuid references auth.users(id),
+  decided_at timestamptz,
   primary key (pair_id, identity_key),
   foreign key (pair_id, organization_id) references shared_inbox.members(pair_id, organization_id),
   check ((reason in ('unknown','conflict')) = (organization_id is null)),
@@ -98,7 +100,8 @@ begin
     if destination is null then return a; end if;
     a.reason := 'source';
   end if;
-  update shared_inbox.assignments set organization_id=destination, reason=a.reason
+  update shared_inbox.assignments set organization_id=destination, reason=a.reason,
+    decided_at=case when destination is not null then now() end
     where pair_id=p_pair and identity_key=k returning * into a;
   return a;
 end $$;
@@ -121,7 +124,7 @@ begin
   select * into strict a from shared_inbox.assignments where pair_id=p_pair and identity_key=k for update;
   if a.organization_id=p_destination then return a; end if;
   if a.organization_id is not null then raise exception 'shared_already_assigned'; end if;
-  update shared_inbox.assignments set organization_id=p_destination,reason='operator',decided_by=p_user
+  update shared_inbox.assignments set organization_id=p_destination,reason='operator',decided_by=p_user,decided_at=now()
     where pair_id=p_pair and identity_key=k returning * into a;
   return a;
 end $$;
@@ -189,3 +192,119 @@ revoke all on function shared_inbox.guard_contact() from public, anon, authentic
 create or replace trigger shared_inbox_contact_before_create
   before insert or update of organization_id,phone_number,is_merged_into on public.contacts
   for each row execute function shared_inbox.guard_contact();
+
+-- Uma chegada ainda sem dono precisa sobreviver à resposta HTTP sem aparecer
+-- nos logs ou filas de nenhuma das duas organizações. Só os consumidores
+-- internos podem ler esta reserva, inclusive quando chega apenas um LID.
+create table if not exists shared_inbox.pending_events (
+  id uuid primary key default gen_random_uuid(),
+  pair_id uuid not null references shared_inbox.pairs(id),
+  event_key text not null,
+  identity_key text,
+  kind text not null check (kind in ('form','waha','import')),
+  source_org uuid not null,
+  source_id uuid not null,
+  payload jsonb not null,
+  created_at timestamptz not null default now(),
+  processed_at timestamptz,
+  unique (pair_id,event_key),
+  foreign key (pair_id,source_org) references shared_inbox.members(pair_id,organization_id)
+);
+revoke all on shared_inbox.pending_events from public, anon, authenticated;
+
+create or replace function shared_inbox.prepare(
+  p_org uuid, p_source uuid, p_kind text, p_event_key text,
+  p_phone text, p_evidence text, p_payload jsonb
+) returns table (org_id uuid, local_channel_id uuid, physical_id uuid)
+language plpgsql set search_path = '' as $$
+declare
+  m shared_inbox.members;
+  p shared_inbox.pairs;
+  a shared_inbox.assignments;
+begin
+  select * into strict m from shared_inbox.members where organization_id=p_org;
+  select * into strict p from shared_inbox.pairs where id=m.pair_id;
+  if p_kind='waha' and p.physical_channel_id<>p_source then
+    raise exception 'shared_secondary_session';
+  end if;
+  if p_kind='form' and not exists (select 1 from public.webhook_sources where id=p_source and organization_id=p_org and is_active)
+    then raise exception 'shared_source_missing'; end if;
+  if shared_inbox.phone_key(p_phone) is not null then
+    a := shared_inbox.resolve(p.id,p_phone,p_evidence);
+  end if;
+  if a.organization_id is null then
+    insert into shared_inbox.pending_events(pair_id,event_key,identity_key,kind,source_org,source_id,payload)
+      values (p.id,p_event_key,shared_inbox.phone_key(p_phone),p_kind,p_org,p_source,p_payload)
+      on conflict (pair_id,event_key) do nothing;
+  end if;
+  return query select a.organization_id, dest.channel_id, p.physical_channel_id
+    from (select 1) anchor left join shared_inbox.members dest
+      on dest.pair_id=p.id and dest.organization_id=a.organization_id;
+end $$;
+revoke all on function shared_inbox.prepare(uuid,uuid,text,text,text,text,jsonb) from public,anon,authenticated;
+
+-- O histórico e o retorno do provedor podem gravar sem passar pela criação de
+-- contato. Validar a conversa aqui também protege importações de fichas legadas.
+create or replace function shared_inbox.guard_message()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  m shared_inbox.members;
+begin
+  select * into m from shared_inbox.members where channel_id=new.channel_session_id;
+  if not found then return new; end if;
+  if m.organization_id<>new.organization_id then
+    raise exception 'shared_message_not_assigned' using errcode='23514';
+  end if;
+  if not exists (
+    select 1 from public.conversations v join public.contacts c
+      on c.organization_id=v.organization_id and c.id=v.contact_id
+    join shared_inbox.assignments a on a.pair_id=m.pair_id and a.organization_id=c.organization_id
+      and a.identity_key=shared_inbox.phone_key(c.phone_number)
+    where v.id=new.conversation_id and v.organization_id=m.organization_id
+      and v.channel_session_id=m.channel_id and c.id=new.contact_id
+      and not c.is_anonymized and c.is_merged_into is null
+  ) then raise exception 'shared_message_not_assigned' using errcode='23514'; end if;
+  if new.direction='outbound' and new.external_id ~ '^true_[^_]+@[^_]+_[^_]+$' then
+    new.external_id := split_part(new.external_id,'_',3);
+  end if;
+  return new;
+end $$;
+revoke all on function shared_inbox.guard_message() from public,anon,authenticated;
+create or replace trigger shared_inbox_message_before_write
+  before insert or update of external_id,conversation_id,contact_id,channel_session_id,organization_id
+  on public.messages for each row execute function shared_inbox.guard_message();
+
+-- A decisão e a leitura da fila exigem participação de escrita atual nas duas
+-- organizações. O ator vem da sessão autenticada da aplicação.
+create or replace function shared_inbox.operator_pair(p_org uuid,p_user uuid)
+returns uuid language sql stable set search_path='' as $$
+  select mine.pair_id from shared_inbox.members mine
+    join shared_inbox.members peer on peer.pair_id=mine.pair_id
+    join public.user_organizations u on u.organization_id=peer.organization_id
+    where mine.organization_id=p_org and u.user_id=p_user and u.accepted_at is not null
+      and u.revoked_at is null and u.role in ('agent','manager','admin')
+    group by mine.pair_id having count(distinct peer.organization_id)=2
+$$;
+revoke all on function shared_inbox.operator_pair(uuid,uuid) from public,anon,authenticated;
+
+
+create or replace function shared_inbox.choose_event(
+  p_org uuid,p_user uuid,p_event uuid,p_destination uuid,p_confirmed_phone text
+) returns uuid language plpgsql set search_path='' as $$
+declare
+  e shared_inbox.pending_events;
+  phone text;
+  a shared_inbox.assignments;
+begin
+  select * into strict e from shared_inbox.pending_events
+    where id=p_event and pair_id=shared_inbox.operator_pair(p_org,p_user) for update;
+  phone := coalesce(e.identity_key,shared_inbox.phone_key(p_confirmed_phone));
+  if phone is null then raise exception 'shared_phone_required'; end if;
+  if e.identity_key is null then
+    perform shared_inbox.resolve(e.pair_id,phone,null);
+    update shared_inbox.pending_events set identity_key=phone where id=e.id;
+  end if;
+  a := shared_inbox.choose(e.pair_id,phone,p_destination,p_user);
+  return a.organization_id;
+end $$;
+revoke all on function shared_inbox.choose_event(uuid,uuid,uuid,uuid,text) from public,anon,authenticated;

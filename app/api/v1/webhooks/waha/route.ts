@@ -20,6 +20,7 @@ import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { conferirContratoWaha, lerRoteamentoWaha } from "@/lib/waha/envelope";
 import { dispatchWahaEvent } from "@/lib/waha/ingest";
+import { handleSharedWebhook } from "@/lib/waha/shared-webhook";
 import { authenticateWahaWebhook } from "@/lib/waha/webhook-auth";
 
 export const dynamic = "force-dynamic";
@@ -133,6 +134,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return fail("unauthenticated", auth.reason, 401, { requestId });
   }
   const validSignature = auth.signatureVerified;
+  const shared = await handleSharedWebhook(admin, session, roteado, validSignature, requestId);
+  if (shared) return shared;
 
   const eventType = roteado.event ?? "unknown";
   const externalId = roteado.payload?.id ?? null;

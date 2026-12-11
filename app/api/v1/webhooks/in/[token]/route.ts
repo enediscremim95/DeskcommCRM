@@ -13,6 +13,8 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { logger } from "@/lib/logger";
+import { isSharedInboxOrganization } from "@/lib/channels/shared-inbox";
+import { routeSharedForm } from "@/lib/webhooks/shared-form";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createLeadHandler } from "@/app/api/v1/leads/_handler";
 import {
@@ -20,6 +22,7 @@ import {
   buscarNegocioAbertoNoFunil,
   buscarVencedorDaJanela,
   chaveDaJanelaDaFonte,
+  CHAVE_REENVIO_CANAL_INBOUND,
   ehColisaoDaJanela,
   prepararEntradaNaJanela,
 } from "@/lib/leads/janela-de-reenvio";
@@ -71,6 +74,8 @@ interface RouteCtx {
 interface ProcessingOptions {
   allowReserve?: boolean;
   forcedExternalId?: string;
+  verifiedSharedSource?: string;
+  confirmedPhone?: string;
   skipRateLimit?: boolean;
 }
 
@@ -187,6 +192,9 @@ async function processInbound(
     return fail("not_found", "unknown webhook token", 404, { requestId });
   }
 
+  if (options.verifiedSharedSource && options.verifiedSharedSource !== source.id) {
+    return fail("forbidden","shared_source_changed",403,{requestId});
+  }
   const rawBody = await req.text();
   const contentType = req.headers.get("content-type") ?? "";
   const isForm = contentType.includes("application/x-www-form-urlencoded");
@@ -211,7 +219,7 @@ async function processInbound(
     origin: origemDaPagina(req.headers),
     requestId,
   };
-  const fonteDaCaptacao = {
+  let fonteDaCaptacao = {
     organizationId: source.organization_id as string,
     webhookSourceId: source.id as string,
     sourceName: (source.name as string) ?? "Fonte sem nome",
@@ -238,9 +246,8 @@ async function processInbound(
       },
     );
   }
-  const validSignature = sourceSecret
-    ? verifyInboundSignature(rawBody, sigHeader, sourceSecret)
-    : null;
+  const validSignature = options.verifiedSharedSource === source.id ? true :
+    sourceSecret ? verifyInboundSignature(rawBody, sigHeader, sourceSecret) : null;
   if (sourceSecret && !validSignature) {
     if (!sourceVeioDoCache) {
       await audit({
@@ -260,13 +267,23 @@ async function processInbound(
     return fail("unauthenticated", "invalid_signature", 401, { requestId });
   }
 
+  const shared = isSharedInboxOrganization(source.organization_id);
+  let sharedEventId: string | undefined;
+  if (shared) {
+    if (sourceVeioDoCache || hmacSkipped) return fail("service_unavailable", "shared_source_unavailable", 503, {requestId});
+    const destination = await routeSharedForm(source, payload, rawBody, contentType, options.confirmedPhone);
+    if (!destination) return ok({accepted:true}, {status:202,requestId});
+    sharedEventId = destination.eventKey;
+    source = destination;
+    fonteDaCaptacao = {organizationId:source.organization_id,webhookSourceId:source.id,sourceName:source.name ?? "Formulário"};
+  }
   const headersJson: Record<string, string> = {};
   req.headers.forEach((value, key) => {
     const k = key.toLowerCase();
     if (k.startsWith("authorization") || k === "cookie") return;
     headersJson[key] = value;
   });
-  if (!sourceVeioDoCache)
+  if (!sourceVeioDoCache && !shared)
     await admin.from("webhook_events_log").insert({
       organization_id: source.organization_id,
       provider: "generic",
@@ -309,7 +326,7 @@ async function processInbound(
   // criaria um segundo lead para a mesma resposta de formulário.
   const externalIdRaw = payload["external_id"];
   const externalId =
-    options.forcedExternalId ??
+    options.forcedExternalId ?? sharedEventId ??
     (typeof externalIdRaw === "string" && externalIdRaw.trim()
       ? externalIdRaw.trim().slice(0, 255)
       : // O MESMO corte do ramo acima. A assimetria era de uma linha e o desfecho
@@ -328,6 +345,7 @@ async function processInbound(
         null));
 
   const respondWithLead = (leadId: string): NextResponse => {
+    if (shared) return ok({accepted:true},{requestId});
     if (isForm && source.redirect_to) {
       return NextResponse.redirect(source.redirect_to as string, 303);
     }
@@ -373,6 +391,7 @@ async function processInbound(
     respondiMapped ??
     rdStationMapped ??
     mapInboundPayload(externalId ? payloadForMapping : payload, fieldMap);
+  if (shared && options.verifiedSharedSource && options.confirmedPhone) mapped.phone = options.confirmedPhone;
   if (!mapped.phone) {
     const rawPhone = findRawPhoneIfUnnormalized(payload, fieldMap);
     if (rawPhone) mapped.source_metadata.raw_phone = rawPhone;
@@ -424,7 +443,7 @@ async function processInbound(
   }
 
   const aceitarNaReserva = async (): Promise<NextResponse> => {
-    if (options.allowReserve === false) {
+    if (shared || options.allowReserve === false) {
       return fail("service_unavailable", "database_unavailable_during_replay", 503, { requestId });
     }
     const item = novoItemDaReserva({
@@ -515,6 +534,7 @@ async function processInbound(
     const resolvido = await encontrarOuCriarContatoPorTelefone(admin, {
       organizationId: source.organization_id,
       phone: mapped.phone,
+      ...(shared ? {matchPhoneOnly:true} : {}),
       name: mapped.name ?? mapped.phone,
       email: mapped.email,
       source: "webhook",
@@ -629,7 +649,7 @@ async function processInbound(
 
   let lead: Record<string, unknown>;
   let juntadoNaJanela = false;
-  const chaveDaJanela = chaveDaJanelaDaFonte(
+  const chaveDaJanela = shared ? CHAVE_REENVIO_CANAL_INBOUND : chaveDaJanelaDaFonte(
     source.id as string,
     source.merge_repeated_submissions === true,
   );
@@ -642,7 +662,7 @@ async function processInbound(
       ? await buscarNegocioAbertoNoFunil(admin, {
           organizationId: source.organization_id,
           contactId,
-          pipelineId: source.default_pipeline_id,
+          pipelineId: shared ? null : source.default_pipeline_id,
         })
       : null;
 
@@ -893,6 +913,17 @@ async function processInbound(
   );
 
   return respondWithLead(String(lead.id));
+}
+
+/** Entrada interna: origem e conteúdo vêm da reserva privada já autenticada. */
+export async function replaySharedForm(token:string, sourceId:string, body:Record<string,unknown>, eventId:string, confirmedPhone:string) {
+  const req = new NextRequest("http://localhost/api/v1/webhooks/in/replay", {
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),
+  });
+  const result = await processInbound(req,{params:Promise.resolve({token})},{
+    verifiedSharedSource:sourceId,confirmedPhone,allowReserve:false,skipRateLimit:true,forcedExternalId:eventId,
+  });
+  if (result.status !== 200) throw new Error("shared_form_replay_pending");
 }
 
 /** Reprocessa pela mesma transformação/criação da entrada pública. */

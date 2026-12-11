@@ -1,4 +1,5 @@
 import { formularioAbertoDoContato } from "./formulario-existente";
+import { isSharedInboxOrganization } from "@/lib/channels/shared-inbox";
 /**
  * A CONVERSA VIRA LEAD — o elo que faltava (spec 17 §3).
  *
@@ -225,7 +226,7 @@ export async function garantirLeadDaConversa(
     const aberto = await buscarNegocioAbertoNoFunil(db, {
       organizationId,
       contactId,
-      pipelineId: destino.pipelineId,
+      pipelineId: isSharedInboxOrganization(organizationId) ? null : destino.pipelineId,
     });
     if (aberto) {
       return await alimentar(

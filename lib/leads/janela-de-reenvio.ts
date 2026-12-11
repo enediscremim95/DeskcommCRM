@@ -87,15 +87,12 @@ export function escolherNegocioAberto(candidatos: NegocioAbertoCandidato[]): str
  */
 export async function buscarNegocioAbertoNoFunil(
   db: SupabaseClient,
-  args: { organizationId: string; contactId: string; pipelineId: string },
+  args: { organizationId: string; contactId: string; pipelineId: string | null },
 ): Promise<string | null> {
-  const { data, error } = await db
-    .from("crm_leads")
-    .select("id, last_activity_at, created_at")
-    .eq("organization_id", args.organizationId)
-    .eq("contact_id", args.contactId)
-    .eq("pipeline_id", args.pipelineId)
-    .eq("status", "open");
+  let query = db.from("crm_leads").select("id, last_activity_at, created_at")
+    .eq("organization_id", args.organizationId).eq("contact_id", args.contactId);
+  if (args.pipelineId !== null) query = query.eq("pipeline_id", args.pipelineId);
+  const {data,error} = await query.eq("status","open");
   if (error) throw new Error(`negocio_aberto_buscar: ${error.message}`);
   return escolherNegocioAberto((data ?? []) as NegocioAbertoCandidato[]);
 }

@@ -40,6 +40,10 @@ import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
+import { createHash } from "node:crypto";
+import { isSharedInboxOrganization } from "@/lib/channels/shared-inbox";
+import { prepareSharedIntake } from "@/lib/channels/shared-intake";
+
 const SOURCE_IMPORT_CSV = "import_csv";
 
 interface LinhaErro {
@@ -51,6 +55,7 @@ interface ImportSummary {
   total_linhas: number;
   imported: number;
   skipped_duplicates: number;
+  pending_triage?: number;
   errors: LinhaErro[];
 }
 
@@ -213,11 +218,21 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   // ─── Insert linha a linha com desfecho individual ─────────────────────────
   let imported = 0;
+  let pendingTriage = 0;
   let skippedDuplicates = 0;
 
   for (const { linha, contato } of candidatos) {
     const phone = contato.phone_number as string | undefined;
     const email = contato.email as string | undefined;
+    if (isSharedInboxOrganization(orgId)) {
+      // O CPF não precisa ir para a fila operacional que decide a carteira.
+      const pending = {name:contato.name ?? null,phone:phone ?? null,email:email ?? null,source:"csv"};
+      const target = await prepareSharedIntake({organizationId:orgId,sourceId:orgId,kind:"import",
+        eventId:createHash("sha256").update(JSON.stringify(pending)).digest("hex"),
+        phone:phone ?? null,evidence:null,payload:pending});
+      if (!target.org_id) { pendingTriage++; continue; }
+      if (target.org_id !== orgId) { skippedDuplicates++; continue; }
+    }
     if (
       (phone && phoneLookupVariants(phone).some((v) => existentes.has(`tel:${v}`))) ||
       (email && existentes.has(`email:${email.toLowerCase()}`))
@@ -308,6 +323,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     total_linhas: dataRows.length,
     imported,
     skipped_duplicates: skippedDuplicates,
+    ...(pendingTriage ? {pending_triage:pendingTriage} : {}),
     errors,
   };
   return ok(resumo, { requestId });

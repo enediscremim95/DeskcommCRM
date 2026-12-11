@@ -621,6 +621,7 @@ async function handleInbound(
   session: Session,
   p: WahaPayload,
   requestId: string,
+  confirmedPhone?: string,
 ): Promise<void> {
   const chatId = p.from ?? "";
   const parsed = parseChatId(chatId);
@@ -644,7 +645,7 @@ async function handleInbound(
     parsed,
     chatId,
     notifyNameOf(p),
-    telefoneAlternativoDe(p),
+    telefoneAlternativoDe(p) ?? confirmedPhone ?? null,
   );
   if (!contactId) return;
 
@@ -858,6 +859,7 @@ async function handleOutboundFromUserPhone(
   session: Session,
   p: WahaPayload,
   requestId: string,
+  confirmedPhone?: string,
 ): Promise<void> {
   // De onde sai o chat, em ordem de confiança:
   //   1. `to`  — o WEBJS manda; é o destinatário explícito.
@@ -931,7 +933,7 @@ async function handleOutboundFromUserPhone(
     parsed,
     chatId,
     null,
-    telefoneAlternativoDe(p),
+    telefoneAlternativoDe(p) ?? confirmedPhone ?? null,
   );
   if (!contactId) return;
   const conversationId = await upsertConversation(admin, session.organization_id, contactId, session.id);
@@ -1180,15 +1182,16 @@ export async function dispatchWahaEvent(
   session: SessionStatusRow,
   envelope: WahaEnvelope,
   requestId: string,
+  confirmedPhone?: string,
 ): Promise<void> {
   const eventType = envelope.event ?? "unknown";
   const payload: WahaPayload = envelope.payload ?? {};
 
   if (eventType === "message" || eventType === "message.any") {
     if (payload.fromMe) {
-      await handleOutboundFromUserPhone(admin, session, payload, requestId);
+      await handleOutboundFromUserPhone(admin, session, payload, requestId, confirmedPhone);
     } else {
-      await handleInbound(admin, session, payload, requestId);
+      await handleInbound(admin, session, payload, requestId, confirmedPhone);
     }
   } else if (eventType === "message.ack") {
     await handleAck(admin, session, payload);
