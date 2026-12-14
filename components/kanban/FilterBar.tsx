@@ -21,6 +21,7 @@ import { OwnerBadge } from "./OwnerBadge";
 import {
   agentOwnerFilter,
   parseAgentOwnerFilter,
+  contarFiltrosAtivos,
   filtrosZerados,
   type LeadFilters,
 } from "@/lib/kanban/filters";
@@ -48,6 +49,8 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
   const { data: members } = useAssignableMembers(true);
   const { data: agents } = useAssignableAgents(true);
   const [searchInput, setSearchInput] = useState(filters.search ?? "");
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const filtrosAtivos = contarFiltrosAtivos(filters);
 
   // Debounce search 250ms
   useEffect(() => {
@@ -130,7 +133,31 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
   const motivoLabel = filters.lostReason ?? t("Todas");
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2">
+    <div className="flex flex-col gap-2">
+    <div className="flex items-center gap-2 md:hidden">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-expanded={filtrosAbertos}
+        aria-controls="filtros-do-quadro"
+        onClick={() => setFiltrosAbertos((aberto) => !aberto)}
+      >
+        {t("Filtros")}
+        {filtrosAtivos > 0 ? ` (${filtrosAtivos})` : ""}
+      </Button>
+      {extra ? <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">{extra}</div> : null}
+    </div>
+    <div
+      id="filtros-do-quadro"
+      className={cn(
+        "flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2",
+        // No celular a barra inteira não pode ocupar a viewport: fica recolhida
+        // e, aberta, rola dentro de si em vez de empurrar os cards para uma faixa.
+        !filtrosAbertos && "max-md:hidden",
+        "max-md:max-h-[45dvh] max-md:overflow-y-auto",
+      )}
+    >
       <Input
         type="search"
         placeholder={t("Buscar por título…")}
@@ -299,7 +326,12 @@ export function FilterBar({ filters, onChange, leads, extra }: FilterBarProps) {
         </Button>
       )}
 
-      {extra ? <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">{extra}</div> : null}
+      {extra ? (
+        <div className="hidden md:contents">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">{extra}</div>
+        </div>
+      ) : null}
+    </div>
     </div>
   );
 }

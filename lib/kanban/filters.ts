@@ -78,6 +78,20 @@ export function preferenciaAplicavel(
   return { owner: saved.owner };
 }
 
+/** Quantos controles do quadro estão fora do padrão. O botão do celular mostra o número. */
+export function contarFiltrosAtivos(f: LeadFilters): number {
+  let n = 0;
+  if (f.owner && f.owner !== "any") n += 1;
+  if (f.status && f.status !== "all") n += 1;
+  if (f.tag) n += 1;
+  if (f.lostReason) n += 1;
+  if (f.qualification !== undefined) n += 1;
+  if (f.search?.trim()) n += 1;
+  if (f.overdueOnly) n += 1;
+  if (f.dateFrom || f.dateUntil) n += 1;
+  return n;
+}
+
 /** Filtro resolvido no cliente, depois do total que o servidor mandou. */
 export function filtroDeClienteAtivo(f: LeadFilters): boolean {
   return Boolean(
