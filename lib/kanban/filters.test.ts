@@ -4,6 +4,7 @@ import type { Lead } from "@/lib/types/leads";
 
 import {
   applyFilters,
+  contarFiltrosAtivos,
   filtroDeClienteAtivo,
   filtroPedeQuadroNovo,
   filtrosZerados,
@@ -90,6 +91,13 @@ describe("contagem da coluna com filtro", () => {
     expect(hrefDosFiltros("/app/pipelines/funil", limpo)).toBe("/app/pipelines/funil");
     expect(hrefDosFiltros("/app/pipelines/funil", cheio)).toContain("lost_reason=");
     expect(hrefDosFiltros("/app/pipelines/funil", cheio)).toContain("qualification=3");
+  });
+
+  it("conta motivo, qualificação e período como filtros ativos", () => {
+    expect(contarFiltrosAtivos({})).toBe(0);
+    expect(contarFiltrosAtivos({ status: "all" })).toBe(0);
+    expect(contarFiltrosAtivos({ lostReason: "Sem capital para investir" })).toBe(1);
+    expect(contarFiltrosAtivos({ qualification: "none", dateFrom: "2026-01-01" })).toBe(2);
   });
 
   it("motivo e qualificação não pedem o quadro de novo ao servidor", () => {
