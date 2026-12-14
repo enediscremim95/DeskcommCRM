@@ -102,6 +102,12 @@ export interface PublishedAgentConfig {
   termosProibidosAoCliente: string[];
   /** Opt-in em ai_agents.config.max_sends_per_turn; null = teto global da instalação. */
   maxSendsPerTurn: number | null;
+  /** Opt-in: uma chamada curta tenta concluir o envio quando o turno termina sem desfecho. */
+  resgatarTurnoSemEnvio?: boolean;
+  /** Opt-in: quantidade de entradas consecutivas semelhantes que aciona handoff silencioso. */
+  limiteEntradasRepetidas?: number | null;
+  /** Opt-in: dizer que agendou exige book/reschedule, não apenas consulta de horários. */
+  exigirReservaParaConfirmacao?: boolean;
   /** Vitrines determinísticas por assunto; mapa vazio = ferramenta ausente. */
   vitrines: VitrinesConfig;
   /** input multimodal (imagem/áudio/pdf) habilitado no turno (Onda 3). */
@@ -237,6 +243,9 @@ function mapAgentConfigRow(r: Row): PublishedAgentConfig {
     escalacao_silenciosa?: unknown;
     termos_proibidos_ao_cliente?: unknown;
     max_sends_per_turn?: unknown;
+    resgatar_turno_sem_envio?: unknown;
+    limite_entradas_repetidas?: unknown;
+    exigir_reserva_para_confirmacao?: unknown;
     vitrines?: unknown;
   };
   const ragTopK =
@@ -289,6 +298,15 @@ function mapAgentConfigRow(r: Row): PublishedAgentConfig {
       cfg.max_sends_per_turn <= 12
         ? cfg.max_sends_per_turn
         : null,
+    resgatarTurnoSemEnvio: cfg.resgatar_turno_sem_envio === true,
+    limiteEntradasRepetidas:
+      typeof cfg.limite_entradas_repetidas === 'number' &&
+      Number.isInteger(cfg.limite_entradas_repetidas) &&
+      cfg.limite_entradas_repetidas >= 3 &&
+      cfg.limite_entradas_repetidas <= 10
+        ? cfg.limite_entradas_repetidas
+        : null,
+    exigirReservaParaConfirmacao: cfg.exigir_reserva_para_confirmacao === true,
     vitrines: lerVitrines(cfg.vitrines),
     multimodalInput: r.multimodal_input,
     casesEnabled: r.cases_enabled,

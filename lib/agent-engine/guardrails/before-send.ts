@@ -250,7 +250,12 @@ export interface GateContext {
    * `crm_find_free_slots`/`crm_book_appointment`/`crm_reschedule_appointment` já foi
    * chamada neste turno (rastreado no call site, que é quem monta as tools).
    */
-  agenda?: { active: boolean; toolCalledThisTurn: boolean };
+  agenda?: {
+    active: boolean;
+    toolCalledThisTurn: boolean;
+    bookingToolCalledThisTurn?: boolean;
+    requireBookingForConfirmation?: boolean;
+  };
 }
 
 /**
@@ -519,10 +524,24 @@ export const agendaStallGate: Gate = {
   name: 'agenda_stall',
   evaluate: (ctx) => {
     if (ctx.agenda === undefined || !ctx.agenda.active) return { pass: true };
-    if (ctx.agenda.toolCalledThisTurn) return { pass: true };
     const bodySemAcento = semAcento(ctx.body);
     const stall = AGENDA_STALL_PATTERN.test(bodySemAcento);
     const confirmedSemChecar = AGENDA_CONFIRMED_PATTERN.test(bodySemAcento);
+    if (
+      confirmedSemChecar &&
+      ctx.agenda.requireBookingForConfirmation === true &&
+      ctx.agenda.bookingToolCalledThisTurn !== true
+    ) {
+      return {
+        pass: false,
+        code: 'agenda_confirmada_sem_reserva',
+        reason:
+          'Você afirmou que o horário está confirmado, mas só crm_book_appointment ou ' +
+          'crm_reschedule_appointment registra a reserva. Chame uma dessas ferramentas e ' +
+          'responda com base no retorno dela.',
+      };
+    }
+    if (ctx.agenda.toolCalledThisTurn) return { pass: true };
     if (!stall && !confirmedSemChecar) return { pass: true };
     return {
       pass: false,
@@ -864,7 +883,12 @@ export interface RunBeforeSendArgs {
    * Arma o `agendaStallGate` para ESTA tentativa — ver `GateContext.agenda`. Ausente = gate
    * no-op (retrocompatível com todo caller que não conhece agenda, ex.: `followup-turn.ts`).
    */
-  agenda?: { active: boolean; toolCalledThisTurn: boolean };
+  agenda?: {
+    active: boolean;
+    toolCalledThisTurn: boolean;
+    bookingToolCalledThisTurn?: boolean;
+    requireBookingForConfirmation?: boolean;
+  };
   /**
    * Enviado SÓ se TODOS os gates passarem — ChannelAdapter (própria tx/idempotência). Recebe o
    * corpo FINAL (o disclosureGate F4-05 pode emendá-lo via `amendBody`): quem monta o send DEVE

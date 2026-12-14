@@ -147,6 +147,39 @@ describe("agendaStallGate — veta a promessa vazia, nunca a checagem de verdade
     expect(v.pass).toBe(true);
   });
 
+  it('no modo estrito, consultar horários não autoriza afirmar que a reserva foi feita', () => {
+    const v = agendaStallGate.evaluate(
+      baseCtx({
+        agenda: {
+          active: true,
+          toolCalledThisTurn: true,
+          bookingToolCalledThisTurn: false,
+          requireBookingForConfirmation: true,
+        },
+        body: 'Seu agendamento está confirmado para amanhã às 9h.',
+      }),
+    );
+    expect(v.pass).toBe(false);
+    if (v.pass) throw new Error('inalcançável');
+    expect(v.code).toBe('agenda_confirmada_sem_reserva');
+    expect(v.reason).toContain('crm_book_appointment');
+  });
+
+  it('no modo estrito, book ou reschedule autoriza a confirmação', () => {
+    const v = agendaStallGate.evaluate(
+      baseCtx({
+        agenda: {
+          active: true,
+          toolCalledThisTurn: true,
+          bookingToolCalledThisTurn: true,
+          requireBookingForConfirmation: true,
+        },
+        body: 'Seu agendamento está confirmado para amanhã às 9h.',
+      }),
+    );
+    expect(v.pass).toBe(true);
+  });
+
   it("'o agendamento está uma bagunça' (sem particípio de confirmação) não é falso positivo", () => {
     const v = agendaStallGate.evaluate(
       baseCtx({
@@ -190,6 +223,8 @@ describe("fiação do gate — a EXECUÇÃO da ferramenta de agenda arma o sinal
     const corpo = FONTE_INBOUND.slice(i, j);
     expect(corpo).toMatch(/agentConfig\.toolIds\.includes\('crm_book_appointment'\)/);
     expect(corpo).toMatch(/toolCalledThisTurn:\s*agendaToolCalledThisTurn/);
+    expect(corpo).toMatch(/bookingToolCalledThisTurn:\s*agendaBookingToolCalledThisTurn/);
+    expect(corpo).toMatch(/exigirReservaParaConfirmacao === true/);
   });
 
   it("as três tools de agenda são marcadas na montagem — não só crm_book_appointment", () => {
@@ -198,5 +233,8 @@ describe("fiação do gate — a EXECUÇÃO da ferramenta de agenda arma o sinal
     expect(FONTE_INBOUND).toContain("'crm_book_appointment'");
     expect(FONTE_INBOUND).toContain("'crm_reschedule_appointment'");
     expect(FONTE_INBOUND).toMatch(/agendaToolCalledThisTurn = true/);
+    expect(FONTE_INBOUND).toMatch(/agendaBookingToolCalledThisTurn = true/);
+    expect(FONTE_INBOUND).toMatch(/resultadoObjeto\?\.marcado === true/);
+    expect(FONTE_INBOUND).toMatch(/resultadoObjeto\?\.remarcado === true/);
   });
 });

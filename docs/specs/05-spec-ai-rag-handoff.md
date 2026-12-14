@@ -181,6 +181,9 @@ create trigger trg_ai_agents_audit
 | `handoff_automatico_na_promessa` | `false` | Passa a conversa para uma pessoa quando o agente promete conferir algo com a equipe e não solicita a passagem. |
 | `escalacao_silenciosa` | `false` | Mantém a passagem interna, o silêncio do agente e o item na Central, mas não envia ao cliente o aviso automático de escalação. |
 | `termos_proibidos_ao_cliente` | `[]` | Lista de até 40 palavras ou expressões. A comparação ignora acento e caixa e exige palavra ou expressão inteira. O primeiro veto ensina a reescrever; no segundo, a mensagem não sai e a conversa vai silenciosamente para a Central. |
+| `resgatar_turno_sem_envio` | `false` | Se um inbound termina sem nenhum desfecho de envio, faz uma tentativa curta limitada a `send_message`. Se ainda não houver resposta, silencia o agente e abre a conversa na Central. |
+| `limite_entradas_repetidas` | `null` | Entre 3 e 10, interrompe o agente quando o mesmo contato envia essa quantidade de textos longos consecutivos idênticos ou quase idênticos em até 15 minutos. O agente não responde ao possível robô e a conversa vai para a Central. |
+| `exigir_reserva_para_confirmacao` | `false` | Quando ativo, consultar horários não basta para dizer que uma reunião está confirmada. A confirmação só passa depois de `crm_book_appointment` ou `crm_reschedule_appointment` executar no mesmo turno. |
 
 O modo silencioso continua registrando no item da Central que o cliente não recebeu aviso e está esperando uma pessoa. Ele não desliga `force_human`, a devolução à fila, o cancelamento dos follow-ups nem o resumo de handoff.
 

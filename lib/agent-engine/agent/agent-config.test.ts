@@ -170,6 +170,46 @@ describe('loadPublishedAgentConfig — campos de RAG', () => {
 
     expect(cfg?.maxSendsPerTurn).toBe(value);
   });
+
+  it('proteções contra turno mudo e loop são opt-in por agente', async () => {
+    const semChaves = await loadPublishedAgentConfig(poolWith(baseRow), 'org-sem-chave', 'cs1');
+    const protegido = await loadPublishedAgentConfig(
+      poolWith({
+        ...baseRow,
+        config: {
+          ...baseRow.config,
+          resgatar_turno_sem_envio: true,
+          limite_entradas_repetidas: 4,
+          exigir_reserva_para_confirmacao: true,
+        },
+      }),
+      'org-vitoria-travas',
+      'cs1',
+    );
+
+    expect(semChaves?.resgatarTurnoSemEnvio).toBe(false);
+    expect(semChaves?.limiteEntradasRepetidas).toBeNull();
+    expect(semChaves?.exigirReservaParaConfirmacao).toBe(false);
+    expect(protegido?.resgatarTurnoSemEnvio).toBe(true);
+    expect(protegido?.limiteEntradasRepetidas).toBe(4);
+    expect(protegido?.exigirReservaParaConfirmacao).toBe(true);
+  });
+
+  it.each([null, 2, 11, 3.5, '4'])(
+    'limite_entradas_repetidas=%p inválido mantém a proteção desligada',
+    async (value) => {
+      const cfg = await loadPublishedAgentConfig(
+        poolWith({
+          ...baseRow,
+          config: { ...baseRow.config, limite_entradas_repetidas: value },
+        }),
+        'org-config-invalida',
+        'cs1',
+      );
+
+      expect(cfg?.limiteEntradasRepetidas).toBeNull();
+    },
+  );
 });
 
 describe('loadPublishedAgentConfigById', () => {

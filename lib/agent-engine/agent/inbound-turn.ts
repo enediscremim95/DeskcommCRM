@@ -137,6 +137,8 @@ import {
 } from './entrega-de-capacidade';
 import { composeSystemPrompt, loadOrgMemory, renderOrgMemory } from './org-memory';
 import { loadPublishedAgentConfig, matchesHandoffKeyword } from './agent-config';
+import { carregarEntradasRecentesDoContato, detectarLoopDeEntrada } from './loop-de-entrada';
+import { deveResgatarTurnoSemEnvio } from './resgate-turno-sem-envio';
 import { msAteAJanelaAbrir } from './janela-de-atendimento';
 import {
   alinharEnvioDoFluxo,
@@ -887,6 +889,10 @@ const AGENDA_SYSTEM_BLOCK =
  */
 const AGENDA_TOOL_NAMES = new Set([
   'crm_find_free_slots',
+  'crm_book_appointment',
+  'crm_reschedule_appointment',
+]);
+const AGENDA_BOOKING_TOOL_NAMES = new Set([
   'crm_book_appointment',
   'crm_reschedule_appointment',
 ]);
@@ -2203,6 +2209,48 @@ async function executarTurnoDoAgente(
     return; // bot silencia: a confirmação já saiu, e nada mais sai neste turno
   }
 
+  // Proteção estritamente opt-in por agente. Ela observa apenas as entradas de
+  // texto consecutivas dos últimos 15 minutos e nunca envia resposta ao outro
+  // lado. Ao reconhecer um possível robô, silencia o agente e deixa a conversa
+  // na Central com motivo estável para uma pessoa decidir o próximo passo.
+  if (
+    !preview &&
+    job?.kind === 'inbound_turn' &&
+    agentConfig?.limiteEntradasRepetidas != null
+  ) {
+    try {
+      const entradas = await carregarEntradasRecentesDoContato(pool, {
+        organizationId: tenantId,
+        contactId: leadId,
+        limite: agentConfig.limiteEntradasRepetidas,
+      });
+      const loop = detectarLoopDeEntrada(entradas, agentConfig.limiteEntradasRepetidas);
+      if (loop.detectado) {
+        await performHumanHandoff(
+          pool,
+          { tenantId, leadId, conversationId: input.conversationId },
+          {
+            reason: 'repeated_inbound_loop',
+            conversationSummary: buildHandoffSummary(previous),
+            inboxTitle: 'Possível conversa entre robôs, atendimento automático pausado',
+            avisoAoLead: { avisado: false, porque: 'loop_de_entrada' },
+            log: runLog,
+          },
+        );
+        runLog.warn('loop de entradas repetidas detectado, agente silenciado', {
+          ocorrencias_consecutivas: loop.ocorrenciasConsecutivas,
+        });
+        return;
+      }
+    } catch (err) {
+      // Falha de leitura não inventa um loop. O turno normal continua e o erro
+      // fica sem o corpo das mensagens para não levar PII ao log.
+      runLog.warn('proteção contra loop de entrada não pôde ser avaliada', {
+        error: err instanceof Error ? err.name : 'unknown',
+      });
+    }
+  }
+
   // F3-07: compaction e flush legado. O inbound que aderiu ao resumo incremental
   // lê o histórico antes do corte e guarda o prefixo no checkpoint de fechamento.
   let effectivePrevious = previous;
@@ -2492,6 +2540,7 @@ async function executarTurnoDoAgente(
   // as tools do modelo rodam em passos anteriores do mesmo loop, o valor já está certo
   // quando o modelo decide mandar a resposta.
   let agendaToolCalledThisTurn = false;
+  let agendaBookingToolCalledThisTurn = false;
   const outcomes: ChannelSendResult[] = [];
   // Citações acumuladas por buscas de conhecimento DESTE turno — anexadas à
   // próxima outbound enviada (shape de lib/ai/citations/types, que a UI já lê).
@@ -2907,6 +2956,9 @@ async function executarTurnoDoAgente(
             agenda: {
               active: agentConfig !== null && agentConfig.toolIds.includes('crm_book_appointment'),
               toolCalledThisTurn: agendaToolCalledThisTurn,
+              bookingToolCalledThisTurn: agendaBookingToolCalledThisTurn,
+              requireBookingForConfirmation:
+                agentConfig?.exigirReservaParaConfirmacao === true,
             },
             ...(deps.knobs.disclosureMode !== undefined
               ? { disclosureMode: deps.knobs.disclosureMode }
@@ -3442,6 +3494,9 @@ async function executarTurnoDoAgente(
                 agenda: {
                   active: agentConfig.toolIds.includes('crm_book_appointment'),
                   toolCalledThisTurn: agendaToolCalledThisTurn,
+                  bookingToolCalledThisTurn: agendaBookingToolCalledThisTurn,
+                  requireBookingForConfirmation:
+                    agentConfig.exigirReservaParaConfirmacao === true,
                 },
                 ...(deps.knobs.disclosureMode !== undefined
                   ? { disclosureMode: deps.knobs.disclosureMode }
@@ -3687,6 +3742,9 @@ async function executarTurnoDoAgente(
                   agenda: {
                     active: agentConfig.toolIds.includes('crm_book_appointment'),
                     toolCalledThisTurn: agendaToolCalledThisTurn,
+                    bookingToolCalledThisTurn: agendaBookingToolCalledThisTurn,
+                    requireBookingForConfirmation:
+                      agentConfig.exigirReservaParaConfirmacao === true,
                   },
                   ...(deps.knobs.disclosureMode !== undefined
                     ? { disclosureMode: deps.knobs.disclosureMode }
@@ -3798,6 +3856,9 @@ async function executarTurnoDoAgente(
                       agenda: {
                         active: agentConfig.toolIds.includes('crm_book_appointment'),
                         toolCalledThisTurn: agendaToolCalledThisTurn,
+                        bookingToolCalledThisTurn: agendaBookingToolCalledThisTurn,
+                        requireBookingForConfirmation:
+                          agentConfig.exigirReservaParaConfirmacao === true,
                       },
                       ...(deps.knobs.disclosureMode !== undefined
                         ? { disclosureMode: deps.knobs.disclosureMode }
@@ -4105,8 +4166,19 @@ async function executarTurnoDoAgente(
               rawTools[name] = {
                 ...mcpTool,
                 execute: (async (...args: Parameters<typeof executeOriginal>) => {
+                  const resultado = await executeOriginal(...args);
                   agendaToolCalledThisTurn = true;
-                  return executeOriginal(...args);
+                  const resultadoObjeto =
+                    typeof resultado === 'object' && resultado !== null
+                      ? (resultado as Record<string, unknown>)
+                      : null;
+                  if (
+                    AGENDA_BOOKING_TOOL_NAMES.has(name) &&
+                    (resultadoObjeto?.marcado === true || resultadoObjeto?.remarcado === true)
+                  ) {
+                    agendaBookingToolCalledThisTurn = true;
+                  }
+                  return resultado;
                 }) as typeof mcpTool.execute,
               };
             } else {
@@ -4183,7 +4255,15 @@ async function executarTurnoDoAgente(
             },
             () => pendingCitations,
             semanticClassifier,
-            () => ({ agenda: { active: previewContext.agenda?.active ?? false, toolCalledThisTurn: agendaToolCalledThisTurn } }),
+            () => ({
+              agenda: {
+                active: previewContext.agenda?.active ?? false,
+                toolCalledThisTurn: agendaToolCalledThisTurn,
+                bookingToolCalledThisTurn: agendaBookingToolCalledThisTurn,
+                requireBookingForConfirmation:
+                  agentConfig?.exigirReservaParaConfirmacao === true,
+              },
+            }),
             {
               enviadas: mensagensEnviadasNesteTurno,
               log: runLog,
@@ -4390,6 +4470,78 @@ async function executarTurnoDoAgente(
       { registry: deps.registry, log: runLog },
     );
 
+    let mensagensDoTurnoParaFechamento = turn.result.response.messages;
+    const ferramentaDeEnvio = tools.send_message;
+    const deveResgatar =
+      runError === null &&
+      pacingCapVeto === null &&
+      deveResgatarTurnoSemEnvio({
+        ativo: agentConfig?.resgatarTurnoSemEnvio === true,
+        tipoDoTurno: job?.kind ?? null,
+        quantidadeDeDesfechos: outcomes.length,
+        ferramentaDeEnvioDisponivel: ferramentaDeEnvio !== undefined,
+      });
+
+    if (deveResgatar && ferramentaDeEnvio !== undefined) {
+      const jaPassouParaHumano = await isLeadInHandoff(pool, tenantId, leadId);
+      if (!jaPassouParaHumano) {
+        const ferramentasDoResgate: ToolSet = { send_message: ferramentaDeEnvio };
+        const resgate = await runModelCall(
+          pool,
+          deps.llmCfg,
+          {
+            tenantId,
+            leadId: leadId || null,
+            jobId: job?.id,
+            agentId: agentConfig?.agentId ?? null,
+            purpose: 'agent_turn_recovery',
+            system,
+            messages: [
+              ...openingMessages,
+              ...mensagensDoTurnoParaFechamento,
+              {
+                role: 'user',
+                content:
+                  'O turno terminou sem nenhum desfecho de envio. Use send_message agora para responder ao pedido atual com base nos resultados das ferramentas acima. Não execute outra operação.',
+              },
+            ],
+            tools: ferramentasDoResgate,
+            maxSteps: 2,
+            ...(agentConfig !== null
+              ? {
+                  model: agentConfig.model,
+                  llmOverride: {
+                    provider: agentConfig.provider,
+                    credentialId: agentConfig.credentialId,
+                  },
+                }
+              : {}),
+          },
+          { registry: deps.registry, log: runLog },
+        );
+        mensagensDoTurnoParaFechamento = [
+          ...mensagensDoTurnoParaFechamento,
+          ...resgate.result.response.messages,
+        ];
+
+        if (runError === null && pacingCapVeto === null && outcomes.length === 0) {
+          await performHumanHandoff(
+            pool,
+            { tenantId, leadId, conversationId: input.conversationId },
+            {
+              reason: 'agent_turn_without_reply',
+              conversationSummary: buildHandoffSummary(previous),
+              inboxTitle: 'Agente terminou o turno sem responder, conversa pausada',
+              avisoAoLead: { avisado: false, porque: 'turno_sem_resposta' },
+              log: runLog,
+            },
+          );
+          runLog.warn('resgate do turno terminou sem envio, agente silenciado');
+          return;
+        }
+      }
+    }
+
     // Fechamento compartilhado do efeito de FALAR: roda depois que todas as
     // tools do Conversador terminaram, mas antes do checkpoint. Assim uma falha
     // da 2ª chamada de modelo não deixa sem dono a promessa que já chegou ao
@@ -4525,8 +4677,8 @@ async function executarTurnoDoAgente(
 
     const responseMessages =
       deps.knobs.prune !== undefined
-        ? pruneToolResults(turn.result.response.messages, deps.knobs.prune)
-        : turn.result.response.messages;
+        ? pruneToolResults(mensagensDoTurnoParaFechamento, deps.knobs.prune)
+        : mensagensDoTurnoParaFechamento;
 
     // Fechamento imposto pelo runtime: 2ª chamada, mesma conversa, só o checkpoint.
     //

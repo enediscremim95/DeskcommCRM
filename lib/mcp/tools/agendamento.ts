@@ -162,7 +162,10 @@ const horariosLivresShape = {
     .min(1)
     .max(MAXIMO_DE_DIAS)
     .optional()
-    .describe(`quantos dias olhar a partir de agora (padrão ${DIAS_PADRAO}). Use ESTE campo se você não sabe a data de hoje.`),
+    .describe(
+      `quantos dias olhar a partir de agora (padrão ${DIAS_PADRAO}). ` +
+        "Se `dia` também vier, conta a partir daquele dia. Use ESTE campo se você não sabe a data de hoje.",
+    ),
   /**
    * A data civil é deliberadamente diferente de um ISO com offset. O modelo sabe
    * que o cliente pediu "dia 13", mas não sabe onde começa esse dia no fuso da
@@ -173,7 +176,10 @@ const horariosLivresShape = {
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "dia deve estar em YYYY-MM-DD")
     .optional()
-    .describe("dia civil pedido pelo cliente, em YYYY-MM-DD. Use para uma data específica; o servidor aplica o fuso da agenda."),
+    .describe(
+      "dia civil pedido pelo cliente, em YYYY-MM-DD. Use para uma data específica; o servidor aplica o fuso da agenda. " +
+        "Se `dias_a_frente` também vier, este é o primeiro dia do período.",
+    ),
   owner_user_id: z.string().uuid().optional(),
   limite: z
     .number()
@@ -198,6 +204,7 @@ export const crmFindFreeSlots: McpToolDefinition<typeof horariosLivresShape> = {
     "existem e `ha_mais` avisa que sobraram — lista cortada NÃO é agenda cheia. " +
     "QUANDO: informe `dias_a_frente` (a partir de agora — ex.: 7 para a próxima semana). " +
     "Para uma data que o cliente nomeou, use `dia` em YYYY-MM-DD; o servidor aplica o fuso da agenda. " +
+    "Se informar `dia` e `dias_a_frente`, os dois juntos significam a partir deste dia, por N dias. " +
     "NUNCA monte um intervalo UTC por conta própria. " +
     "Lista vazia NÃO é erro e NÃO significa que a agenda está cheia: leia `publicou_horarios`. " +
     "Se ele for false, o atendente ainda não publicou os horários dele — não invente horários e " +
@@ -210,25 +217,28 @@ export const crmFindFreeSlots: McpToolDefinition<typeof horariosLivresShape> = {
   requiresScope: "mcp:read",
   handler: async (input, ctx) => {
     const agora = new Date();
-    if (input.dia !== undefined && input.dias_a_frente !== undefined) {
-      return {
-        horarios: [],
-        motivo: "periodo_ambiguo",
-        mensagem: "informe um dia específico ou quantos dias olhar, não os dois.",
-      };
-    }
+    const inicioLocal = input.dia;
+    const quantidadeDeDias =
+      inicioLocal === undefined
+        ? (input.dias_a_frente ?? DIAS_PADRAO)
+        : (input.dias_a_frente ?? 1);
 
-    // A faixa larga contém o dia civil em QUALQUER fuso. Depois de a coleta
-    // revelar o fuso da regra, filtramos pelo mesmo dia local. Assim a IA não
-    // converte "13/09" em meia-noite UTC e não perde a noite de Manaus.
+    // A faixa larga contém o intervalo de dias civis em QUALQUER fuso. Depois
+    // de a coleta revelar o fuso da regra, filtramos pelos mesmos dias locais.
+    // Assim a IA não converte "13/09" em meia-noite UTC e não perde a noite de
+    // Manaus, inclusive quando pede N dias a partir dessa data.
     const inicioDoDiaUtc =
-      input.dia === undefined ? null : new Date(`${input.dia}T00:00:00.000Z`);
+      inicioLocal === undefined ? null : new Date(`${inicioLocal}T00:00:00.000Z`);
     const de =
       inicioDoDiaUtc === null ? agora : new Date(inicioDoDiaUtc.getTime() - 14 * 60 * 60 * 1000);
     const ate =
       inicioDoDiaUtc === null
-        ? new Date(de.getTime() + (input.dias_a_frente ?? DIAS_PADRAO) * 86_400_000)
-        : new Date(inicioDoDiaUtc.getTime() + 38 * 60 * 60 * 1000);
+        ? new Date(de.getTime() + quantidadeDeDias * 86_400_000)
+        : new Date(
+            inicioDoDiaUtc.getTime() +
+              quantidadeDeDias * 86_400_000 +
+              14 * 60 * 60 * 1000,
+          );
 
     const consulta = await horariosLivresDaOrg(ctx.supabase, ctx.organizationId, {
       eventTypeSlug: input.event_type_slug,
@@ -254,10 +264,19 @@ export const crmFindFreeSlots: McpToolDefinition<typeof horariosLivresShape> = {
     // nele que os horários foram calculados, e é o que esta resposta já publica.
     // Rotular com outro faria `quando` discordar de `fuso_da_regra` na mesma
     // resposta.
+    const fimLocalExclusivo =
+      inicioDoDiaUtc === null
+        ? null
+        : new Date(inicioDoDiaUtc.getTime() + quantidadeDeDias * 86_400_000)
+            .toISOString()
+            .slice(0, 10);
     const slotsDoPeriodo =
-      input.dia === undefined
+      inicioLocal === undefined || fimLocalExclusivo === null
         ? consulta.slots
-        : consulta.slots.filter((s) => diaLocalISO(s.inicio, consulta.fusoDaRegra) === input.dia);
+        : consulta.slots.filter((s) => {
+            const diaDoSlot = diaLocalISO(s.inicio, consulta.fusoDaRegra);
+            return diaDoSlot >= inicioLocal && diaDoSlot < fimLocalExclusivo;
+          });
     const escolhidos = espalhaPorDia(
       slotsDoPeriodo,
       consulta.fusoDaRegra,
